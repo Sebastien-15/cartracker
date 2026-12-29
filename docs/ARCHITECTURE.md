@@ -17,8 +17,10 @@ locally on `127.0.0.1` with no authentication and no deployment.
                                   ┌────────────────┴────────────────┐
                                   ▼                                 ▼
                         packages/domain                  packages/core, packages/db
-                        providerIdSchema,                placeholders; db opens SQLite
-                        DOMAIN_SCHEMA_VERSION            via better-sqlite3 + Drizzle
+                        normalized listing/vehicle       placeholders; db opens SQLite
+                        schemas, search filters/sort/    via better-sqlite3 + Drizzle
+                        pagination, providerIdSchema,
+                        DOMAIN_SCHEMA_VERSION
 
 apps/worker       Placeholder entry point; no jobs yet.
 packages/providers/mock   Placeholder exporting MOCK_PROVIDER_ID; no adapter or fixtures yet.
@@ -27,7 +29,12 @@ packages/providers/mock   Placeholder exporting MOCK_PROVIDER_ID; no adapter or 
 What actually works:
 
 - `GET /health` on the Fastify server returns `{ status, domainSchemaVersion }`.
-- `@cartracker/domain` defines a Zod `providerIdSchema` and `DOMAIN_SCHEMA_VERSION`.
+- `@cartracker/domain` defines Zod schemas and inferred types for the normalized
+  listing/vehicle records (no VIN), search filters/query, sort/pagination, tolerant
+  provider enums, the separate transient-only VIN type, `providerIdSchema`, and
+  `DOMAIN_SCHEMA_VERSION`. The exported contract is `normalizedListingSchema`
+  (`NormalizedListing`), `vehicleSchema`, `searchFiltersSchema`, `searchQuerySchema`,
+  `searchPaginationSchema`, and `searchSortSchema`.
 - `@cartracker/db` exports `openDatabase(filename)` returning a Drizzle-wrapped
   `better-sqlite3` connection with foreign keys enabled and WAL for file databases.
 - `@cartracker/core`, `@cartracker/provider-mock`, and `apps/worker` contain placeholders.
