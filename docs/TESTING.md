@@ -1,0 +1,62 @@
+# Testing
+
+## Commands
+
+Run from the repository root:
+
+| Command                    | What it does                                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`                | Builds TypeScript projects (`tsc -b`) then runs `vitest run` in every workspace package that has tests           |
+| `pnpm --filter <pkg> test` | Runs one package's tests (build shared packages first with `pnpm build:ts`)                                      |
+| `pnpm typecheck`           | `tsc -b` for all library/app projects, type-checks tests with `tsconfig.tests.json`, and type-checks the web app |
+| `pnpm format:check`        | Biome formatting check                                                                                           |
+| `pnpm lint`                | Biome lint                                                                                                       |
+| `pnpm check`               | Biome lint + format check                                                                                        |
+| `pnpm build`               | Builds all TypeScript projects and the Vite web app                                                              |
+
+CI runs all of these in `.github/workflows/ci.yml`.
+
+## Test Layout
+
+- Tests live in each package's `test/` directory and are named `*.test.ts`.
+- Tests are excluded from emitted build output but type-checked through
+  `tsconfig.tests.json`.
+- Cross-package imports in tests resolve to built `dist/` output of workspace packages,
+  which is why `pnpm test` runs `tsc -b` first.
+
+## Current Coverage (Phase 0)
+
+| Package                     | Test file                                    | What it verifies                                                             |
+| --------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------- |
+| `@cartracker/domain`        | `packages/domain/test/index.test.ts`         | Schema version is positive; provider ID validation accepts/rejects correctly |
+| `@cartracker/core`          | `packages/core/test/index.test.ts`           | Core can import the domain package                                           |
+| `@cartracker/db`            | `packages/db/test/index.test.ts`             | In-memory SQLite opens, runs a Drizzle query, foreign keys enabled           |
+| `@cartracker/provider-mock` | `packages/providers/mock/test/index.test.ts` | Mock provider ID is valid                                                    |
+| `@cartracker/server`        | `apps/server/test/server.test.ts`            | `GET /health` response shape; unknown route returns 404                      |
+
+The web app has no unit tests yet; it is type-checked and built. End-to-end tests are
+planned once there are user workflows to test.
+
+## Strategy by Phase
+
+- **Phase 1:** domain schema/validation, filter logic, sorting, pagination, radius/distance
+  math with US coordinates, mock provider normalization, search coordinator concurrency
+  and partial-failure behavior, database repositories, API endpoint integration tests.
+- **Phase 2:** adapter contract tests with mocked HTTP responses; failure modes — timeout,
+  rate limit (429), auth failure (401/403), malformed payload, missing fields, provider
+  5xx; verify VINs are stripped from normalized output and logs.
+- **Phase 3:** tracking persistence, price history recording, refresh job idempotency,
+  and the critical test that provider errors/timeouts never mark listings unavailable.
+- **Phase 4:** duplicate detection tiers (exact VIN in memory, attribute matching,
+  low-confidence candidates not merged), multi-provider isolation/partial results.
+- **Phase 5:** notification generation/deduplication, saved searches.
+- **E2E (later):** open app, search, filter, open listing, save, view dashboard, remove
+  tracked vehicle, using Playwright against a local server with mock provider data.
+
+## Rules
+
+- Automated tests never call live provider networks. Use fixtures or mocked transports.
+- Failure-mode tests are required for provider-facing and monitoring code.
+- Never commit real listing data containing VINs as fixtures.
+- Do not weaken or delete tests to make a change pass; fix the cause or report it.
+- Report exactly which commands were run and their results.

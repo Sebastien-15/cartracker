@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/domain" },
+    { "path": "./packages/core" },
+    { "path": "./packages/db" },
+    { "path": "./packages/providers/mock" },
+    { "path": "./apps/server" },
+    { "path": "./apps/worker" }
+  ]
+}

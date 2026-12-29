@@ -1,0 +1,85 @@
+# CarTracker
+
+CarTracker is a local, single-user vehicle search and tracking application for the US
+market. It is designed to aggregate vehicle listings from multiple sources, normalize
+them into one schema, identify likely duplicate listings, and let the user save, compare,
+and monitor vehicles for price and availability changes.
+
+> **Project status: Phase 0 — bootstrap.**
+> The monorepo, tooling, CI, and documentation are in place. No vehicle search, tracking,
+> provider integration, or monitoring functionality is implemented yet. The only working
+> runtime behaviour is a `GET /health` endpoint.
+
+## Key Constraints
+
+- **Local-only and single-user.** Runs on the owner's laptop bound to `127.0.0.1`; no
+  authentication, no deployment.
+- **TypeScript** across backend, frontend, worker, and packages.
+- **US-only**, with an adjustable search radius in miles.
+- **VINs are never stored** — displayed/used transiently only.
+- **Provider sourcing:** authorized APIs and inventory feeds, or scraping only where the
+  source's Terms of Service and `robots.txt` permit it. No anti-bot bypass, no integrated
+  provider at this time. See `docs/PROVIDERS.md`.
+
+## Prerequisites
+
+- Node.js 22 LTS (see `.nvmrc`)
+- pnpm 12 (`npm install -g pnpm@12` or `corepack enable`)
+
+## Setup
+
+```bash
+pnpm install
+cp .env.example .env
+```
+
+## Common Commands
+
+| Command                                  | Description                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `pnpm dev:server`                        | Build workspace packages and start the API in watch mode on `127.0.0.1:3000` |
+| `pnpm dev:web`                           | Start the Vite dev server for the React app                                  |
+| `pnpm dev:worker`                        | Start the worker placeholder in watch mode                                   |
+| `pnpm build`                             | Build all TypeScript packages, the server/worker, and the web app            |
+| `pnpm typecheck`                         | Type-check packages, tests, and the web app                                  |
+| `pnpm test`                              | Build packages and run all Vitest suites                                     |
+| `pnpm lint`                              | Run Biome lint                                                               |
+| `pnpm format`                            | Format with Biome                                                            |
+| `pnpm format:check`                      | Verify formatting without writing                                            |
+| `pnpm check`                             | Run Biome lint + format check in one pass                                    |
+| `pnpm --filter @cartracker/server start` | Run the built server (`node apps/server/dist/index.js`)                      |
+
+## Repository Layout
+
+```
+apps/server            Fastify API
+apps/web               React + Vite frontend
+apps/worker            Background refresh/monitoring process
+packages/domain        Shared normalized schema, filter types, provider contract types
+packages/core          Search coordination, duplicate detection, change detection
+packages/db            SQLite connection, Drizzle schema, repositories, migrations
+packages/providers     Provider packages; mock/ is the built-in fixture provider
+docs/                  Project documentation
+```
+
+## Documentation
+
+- [`AGENTS.md`](AGENTS.md) — instructions for coding agents
+- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) — product and engineering requirements
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — current state and planned architecture
+- [`docs/API.md`](docs/API.md) — HTTP API
+- [`docs/PROVIDERS.md`](docs/PROVIDERS.md) — provider policy and integration status
+- [`docs/DATABASE.md`](docs/DATABASE.md) — database schema and data rules
+- [`docs/TESTING.md`](docs/TESTING.md) — testing strategy and commands
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — architecture decision records
+
+## Roadmap
+
+| Phase | Scope                                                                   | Status      |
+| ----- | ----------------------------------------------------------------------- | ----------- |
+| 0     | Bootstrap: repo, tooling, CI, docs                                      | Done        |
+| 1     | Foundation: domain schema, adapter interface, mock provider, search, UI | Not started |
+| 2     | First real source (authorized feed/API or ToS-permitting source)        | Not started |
+| 3     | Tracking, price history, monitoring worker, dashboard (no auth)         | Not started |
+| 4     | Multi-provider, duplicate detection, provider health                    | Not started |
+| 5     | Notifications, saved searches, polish, security/performance review      | Not started |

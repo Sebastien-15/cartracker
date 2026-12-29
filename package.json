@@ -1,0 +1,29 @@
+{
+  "name": "cartracker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -b && pnpm --filter @cartracker/web build",
+    "build:ts": "tsc -b",
+    "typecheck": "tsc -b && tsc -p tsconfig.tests.json && pnpm --filter @cartracker/web typecheck",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "check": "biome check .",
+    "test": "tsc -b && pnpm -r test",
+    "dev:server": "tsc -b && pnpm --filter @cartracker/server dev",
+    "dev:web": "tsc -b && pnpm --filter @cartracker/web dev",
+    "dev:worker": "tsc -b && pnpm --filter @cartracker/worker dev"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
