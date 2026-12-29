@@ -11,6 +11,9 @@
   },
   "scripts": {
     "build": "tsc -b",
+    "db:check": "drizzle-kit check",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsc -b && node dist/migrate-cli.js",
     "test": "vitest run"
   },
   "dependencies": {
@@ -20,6 +23,7 @@
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
     "vitest": "^5.1.2"
   }
 }
