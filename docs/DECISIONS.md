@@ -121,3 +121,27 @@ app will be strictly a local server on their laptop.
 
 **Consequences:** Deployment is out of scope until requirements change. If deployment is
 introduced, authentication (ADR-002) must be revisited first.
+
+## ADR-008: Branch protection on `main`
+
+**Date:** 2026-12-29
+**Status:** Accepted (project lead)
+
+**Context:** CI and security workflows exist, but without branch protection a failing
+check or direct push could still land changes on `main`.
+
+**Decision:** Protect `main` with GitHub branch protection:
+
+- Pull requests required; no direct pushes (protection enforced for administrators too).
+- Required status checks: the CI job "Format, lint, type check, test, build" and the
+  Security job names "Dependency audit", "Secret scan", and "Dependency review
+  (pull requests)".
+- Branch must be up to date with `main` before merging; conversation resolution required.
+- Required approving reviews set to 0 because the project has a single developer;
+  self-approval is not possible.
+- Force pushes and branch deletion disabled.
+- `main` can still be updated by the repository owner merging a PR whose required checks
+  pass.
+
+**Consequences:** Every change after this ADR goes through a PR and must have all
+required checks green before merge. Workflows must not be weakened to bypass checks.
