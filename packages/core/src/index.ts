@@ -1,3 +1,7 @@
+export * from "./geo.js";
+export * from "./registry.js";
+export * from "./search.js";
+
 /**
  * Core application logic: search coordination, duplicate detection, change
  * detection, and normalization helpers live here (planned, see

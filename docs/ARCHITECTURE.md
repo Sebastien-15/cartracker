@@ -3,7 +3,7 @@
 This document separates **what exists today** from **planned architecture**. Do not treat
 planned sections as implemented.
 
-## 1. Current State (Phase 0 — Bootstrap)
+## 1. Current State (Phase 1 in progress)
 
 CarTracker is a pnpm workspace monorepo written in TypeScript (ESM, `NodeNext`). It runs
 locally on `127.0.0.1` with no authentication and no deployment.
@@ -17,9 +17,9 @@ locally on `127.0.0.1` with no authentication and no deployment.
                                   ┌────────────────┴────────────────┐
                                   ▼                                 ▼
                         packages/domain                  packages/core, packages/db
-                        normalized listing/vehicle       placeholders; db opens SQLite
-                        schemas, search filters/sort/    via better-sqlite3 + Drizzle
-                        pagination, providerIdSchema,
+                        normalized listing/vehicle       search coordinator + filters/
+                        schemas, search filters/sort/    distance; SQLite schema,
+                        pagination, provider contract;   migrations, repositories
                         DOMAIN_SCHEMA_VERSION
 
 apps/worker       Placeholder entry point; no jobs yet.
@@ -36,16 +36,20 @@ What actually works:
   `DOMAIN_SCHEMA_VERSION`. The exported contract is `normalizedListingSchema`
   (`NormalizedListing`), `vehicleSchema`, `searchFiltersSchema`, `searchQuerySchema`,
   `searchPaginationSchema`, and `searchSortSchema`.
-- `@cartracker/db` exports `openDatabase(filename)` returning a Drizzle-wrapped
-  `better-sqlite3` connection with foreign keys enabled and WAL for file databases.
 - `@cartracker/domain` also exports the shared provider adapter contract: `ProviderAdapter`,
   `ProviderError` with a typed error taxonomy, provider status/search/detail result schemas,
   and `isProviderError`. `@cartracker/provider-mock` implements it with deterministic
   synthetic fixtures (search filtering/pagination, detail lookup, status, normalization,
   and simulated failure modes).
-- `@cartracker/core` and `apps/worker` contain placeholders.
+- `@cartracker/db` defines the Drizzle schema, SQL migrations, and repositories (see
+  `docs/DATABASE.md`); `openDatabase(filename)` opens SQLite with foreign keys and WAL.
+- `@cartracker/core` implements `ProviderRegistry` and `SearchCoordinator`: concurrent,
+  bounded provider fan-out with per-provider timeouts and partial results; filtering,
+  deterministic sorting, pagination, and US radius search backed by the bundled GeoNames
+  ZIP-centroid dataset (`packages/core/data/`, CC BY 4.0 attribution). A post-processing
+  hook is the Phase 4 duplicate-grouping seam.
+- `apps/worker` contains a placeholder entry point; no background jobs yet.
 - Web renders a placeholder page; it does not call the API yet.
-- No database tables or migrations exist.
 
 Package dependency direction (enforced by convention and TypeScript project references):
 
@@ -154,9 +158,12 @@ Cross-session matching cannot use VIN because VINs are not stored.
 
 ## 3. Open Architecture Work (Phase 1 Inputs)
 
-- Exact adapter interface types and error taxonomy.
-- Table design and migrations, including idempotency keys.
-- Bundled US ZIP-centroid dataset choice and attribution.
+Resolved: adapter interface types and error taxonomy (in `domain`), table design and
+migrations (in `db`), and bundled US ZIP-centroid dataset choice and attribution (GeoNames
+Postal Code dataset, CC BY 4.0; see `packages/core/data/README.md`).
+
+Still open:
+
 - How the built web app is served locally (Fastify static hosting vs separate Vite
   dev/preview server).
 - Whether monitoring runs in-process initially or always as the separate worker process.
