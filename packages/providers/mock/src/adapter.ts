@@ -42,31 +42,10 @@ function matchesText(value: string | null, filter: string): boolean {
   return value?.toLowerCase().includes(filter.trim().toLowerCase()) === true;
 }
 
-function matchesLocation(listing: NormalizedListing, filters: SearchFilters): boolean {
-  const locationFilter = filters.location;
-  if (locationFilter === undefined) return true;
-  const location = listing.location;
-  if (location === null) return false;
-  if (
-    locationFilter.state !== undefined &&
-    (location.state === null || location.state.toLowerCase() !== locationFilter.state.toLowerCase())
-  ) {
-    return false;
-  }
-  if (locationFilter.postalCode !== undefined) {
-    if (location.postalCode === null) return false;
-    if (location.postalCode.slice(0, 5) !== locationFilter.postalCode.slice(0, 5)) return false;
-  }
-  if (locationFilter.city !== undefined && !matchesText(location.city, locationFilter.city)) {
-    return false;
-  }
-  return true;
-}
-
 /**
- * Matches attribute and text location filters. Radius filtering is intentionally
- * applied by the search coordinator, which owns the bundled US ZIP-centroid data;
- * this adapter accepts the full `SearchFilters` contract for symmetry.
+ * Matches attribute filters. Location/radius filtering is intentionally left to the
+ * core search coordinator, which owns the bundled US ZIP-centroid data and applies
+ * the authoritative US radius filter to merged results.
  */
 function matchesFilters(listing: NormalizedListing, filters: SearchFilters): boolean {
   if (filters.providerIds !== undefined && !filters.providerIds.includes(MOCK_PROVIDER_ID)) {
@@ -110,7 +89,7 @@ function matchesFilters(listing: NormalizedListing, filters: SearchFilters): boo
   ) {
     return false;
   }
-  return matchesLocation(listing, filters);
+  return true;
 }
 
 function compareListingIds(a: NormalizedListing, b: NormalizedListing): number {

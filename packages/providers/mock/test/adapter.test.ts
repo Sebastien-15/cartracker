@@ -142,22 +142,16 @@ describe("mock provider search", () => {
     expect(result.listings.map((listing) => listing.providerListingId)).toEqual(["mock-019"]);
   });
 
-  it("handles location text filters and provider IDs", async () => {
-    const texas = await adapter.searchVehicles(filters({ location: { state: "tx" } }));
-    expect(texas.listings.map((listing) => listing.providerListingId)).toEqual([
-      "mock-001",
-      "mock-012",
-      "mock-022",
-    ]);
-    const austin = await adapter.searchVehicles(
-      filters({ location: { city: "austin", state: "TX", postalCode: "78701" } }),
-    );
-    expect(austin.listings.map((listing) => listing.providerListingId)).toEqual(["mock-001"]);
+  it("handles provider IDs and leaves location/radius filtering to core", async () => {
     const excluded = await adapter.searchVehicles(filters({ providerIds: ["other"] }));
     expect(excluded.listings).toEqual([]);
     expect(excluded.total).toBe(0);
     const included = await adapter.searchVehicles(filters({ providerIds: ["mock"] }));
     expect(included.total).toBe(25);
+    const withLocation = await adapter.searchVehicles(
+      filters({ location: { city: "austin", state: "TX", postalCode: "78701" } }),
+    );
+    expect(withLocation.total).toBe(25);
   });
 
   it("paginates with stable non-overlapping pages", async () => {
