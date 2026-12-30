@@ -20,6 +20,8 @@ import {
   resolveSearchLocation,
 } from "./geo.js";
 import type { ProviderRegistry } from "./registry.js";
+import { sanitizeProviderMessage } from "./sanitize.js";
+import { withProviderTimeout } from "./timeout.js";
 
 export const PROVIDER_SEARCH_OUTCOMES = ["ok", ...PROVIDER_ERROR_CODES, "error"] as const;
 export type ProviderSearchOutcome = (typeof PROVIDER_SEARCH_OUTCOMES)[number];
@@ -98,26 +100,11 @@ const DEFAULT_MAX_CONCURRENCY = 4;
 const DEFAULT_PROVIDER_PAGE_SIZE = 100;
 const DEFAULT_MAX_PROVIDER_PAGES = 10;
 
-const VIN_LIKE_PATTERN = /\b[A-HJ-NPR-Z0-9]{17}\b/giu;
-
 const defaultSearchLogger: SearchLogger = {
   warn(_message, context) {
     console.warn(JSON.stringify({ level: "warn", component: "search", ...context }));
   },
 };
-
-function sanitizeMessage(message: string): string {
-  const cleaned = message
-    .replace(VIN_LIKE_PATTERN, "[redacted]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
-    .replace(
-      /\b(api[_-]?key|token|secret|password|authorization)\s*([:=])\s*[^\s,;]+/gi,
-      "$1$2[redacted]",
-    )
-    .replace(/\s+/g, " ")
-    .trim();
-  return cleaned.length > 500 ? `${cleaned.slice(0, 500)}...` : cleaned;
-}
 
 function matchesText(value: string | null, filter: string): boolean {
   return value?.toLowerCase().includes(filter.toLowerCase()) === true;
@@ -359,40 +346,6 @@ async function fetchProviderPages(
   return { listings: collected, droppedCount };
 }
 
-function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  providerId: ProviderId,
-): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(
-        new ProviderError("timeout", `Provider "${providerId}" timed out after ${timeoutMs} ms`, {
-          providerId,
-        }),
-      );
-    }, timeoutMs);
-
-    promise.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
 async function runWithConcurrency<T, R>(
   items: readonly T[],
   limit: number,
@@ -522,7 +475,7 @@ export class SearchCoordinator {
         this.providerPageSize,
         this.maxProviderPages,
       );
-      const result = await withTimeout(fetchPromise, this.providerTimeoutMs, providerId);
+      const result = await withProviderTimeout(fetchPromise, this.providerTimeoutMs, providerId);
       const durationMs = Date.now() - startedAt;
       if (result.droppedCount > 0) {
         this.logger.warn("Dropped invalid provider listings", {
@@ -551,7 +504,7 @@ export class SearchCoordinator {
         : error instanceof Error && error.message.trim().length > 0
           ? error.message
           : "Provider request failed";
-      const message = sanitizeMessage(rawMessage);
+      const message = sanitizeProviderMessage(rawMessage);
       this.logger.warn("Provider search failed", {
         providerId,
         outcome,

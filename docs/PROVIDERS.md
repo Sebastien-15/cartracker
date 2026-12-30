@@ -50,6 +50,9 @@ present. The adapter performs no network calls and needs no credentials.
   `auth_failed`, `provider_unreachable`, `malformed_response`, `invalid_request`, or
   `unexpected_error`. Tests can construct `MockProviderAdapter({ failureMode })` to exercise
   those paths.
+- The server registers the mock provider by default (see `MOCK_PROVIDER_ENABLED` in
+  `.env.example`); it is the only provider enabled without explicit wiring. No external
+  provider is registered or enabled by default.
 
 ## Sourcing Policy (Lead-Approved)
 

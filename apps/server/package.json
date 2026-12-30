@@ -13,7 +13,9 @@
     "@cartracker/core": "workspace:*",
     "@cartracker/db": "workspace:*",
     "@cartracker/domain": "workspace:*",
-    "fastify": "^5.12.10"
+    "@cartracker/provider-mock": "workspace:*",
+    "fastify": "^5.12.10",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
