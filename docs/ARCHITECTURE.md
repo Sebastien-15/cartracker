@@ -23,7 +23,8 @@ locally on `127.0.0.1` with no authentication and no deployment.
                         DOMAIN_SCHEMA_VERSION
 
 apps/worker       Placeholder entry point; no jobs yet.
-packages/providers/mock   Placeholder exporting MOCK_PROVIDER_ID; no adapter or fixtures yet.
+packages/providers/mock   MockProviderAdapter implementing the domain provider contract over
+                          synthetic fixtures; no network access.
 ```
 
 What actually works:
@@ -37,7 +38,12 @@ What actually works:
   `searchPaginationSchema`, and `searchSortSchema`.
 - `@cartracker/db` exports `openDatabase(filename)` returning a Drizzle-wrapped
   `better-sqlite3` connection with foreign keys enabled and WAL for file databases.
-- `@cartracker/core`, `@cartracker/provider-mock`, and `apps/worker` contain placeholders.
+- `@cartracker/domain` also exports the shared provider adapter contract: `ProviderAdapter`,
+  `ProviderError` with a typed error taxonomy, provider status/search/detail result schemas,
+  and `isProviderError`. `@cartracker/provider-mock` implements it with deterministic
+  synthetic fixtures (search filtering/pagination, detail lookup, status, normalization,
+  and simulated failure modes).
+- `@cartracker/core` and `apps/worker` contain placeholders.
 - Web renders a placeholder page; it does not call the API yet.
 - No database tables or migrations exist.
 
