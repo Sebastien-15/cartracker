@@ -1,4 +1,6 @@
 export * from "./geo.js";
+export * from "./monitoring.js";
+export * from "./provider-lookup.js";
 export * from "./providers.js";
 export * from "./registry.js";
 export * from "./sanitize.js";

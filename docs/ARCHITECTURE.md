@@ -11,7 +11,7 @@ locally on `127.0.0.1` with no authentication and no deployment.
 ```
 ┌──────────────────────┐      HTTP      ┌──────────────────────┐
 │ apps/web (React+Vite)│ ─────────────▶ │ apps/server (Fastify)│
-│ placeholder page     │                │ /health, /api/search,│
+│ search UI           │                │ /health, /api/search,│
 │                      │                │ /api/listings,       │
 │                      │                │ /api/providers       │
 └──────────────────────┘                └──────────┬───────────┘
@@ -24,7 +24,8 @@ locally on `127.0.0.1` with no authentication and no deployment.
                         pagination, provider contract;   migrations, repositories
                         DOMAIN_SCHEMA_VERSION
 
-apps/worker       Placeholder entry point; no jobs yet.
+apps/worker       Background monitoring process; refreshes tracked listings against
+                  registered providers and records price history/change events.
 packages/providers/mock   MockProviderAdapter implementing the domain provider contract over
                           synthetic fixtures; no network access.
 ```
@@ -48,21 +49,41 @@ What actually works:
   synthetic fixtures (search filtering/pagination, detail lookup, status, normalization,
   and simulated failure modes).
 - `@cartracker/db` defines the Drizzle schema, SQL migrations, and repositories (see
-  `docs/DATABASE.md`); `openDatabase(filename)` opens SQLite with foreign keys and WAL.
+  `docs/DATABASE.md`); `openDatabase(filename, options?)` opens SQLite with foreign keys,
+  WAL for file databases, and a configurable `busy_timeout` (default 5000 ms) so the API
+  and worker can share the database file.
 - `@cartracker/core` implements `ProviderRegistry`, `SearchCoordinator`, and
   `ProviderService`: concurrent, bounded provider fan-out with per-provider timeouts and
   partial results; filtering, deterministic sorting, pagination, and US radius search
   backed by the bundled GeoNames ZIP-centroid dataset (`packages/core/data/`, CC BY 4.0
   attribution); listing detail/status lookups with sanitized errors and logs. A
   post-processing hook is the Phase 4 duplicate-grouping seam.
-- `apps/worker` contains a placeholder entry point; no background jobs yet.
-- Web renders a placeholder page; it does not call the API yet.
+- `@cartracker/core` also exports pure monitoring planning (`monitoring.ts`) and
+  `fetchProviderListing`/`ProviderService` lookup helpers: explicit refresh outcomes
+  (`unchanged`, `changed`, `explicitly_unavailable`, `fetch_error`, `rate_limited`,
+  `auth_failure`, `provider_outage`, `malformed_response`), price/attribute change and
+  unavailability rules, stable idempotency keys, and retry backoff with jitter.
+- `apps/worker` runs as a separate Node process. `node dist/index.js --once` executes one
+  refresh pass; without `--once` it repeats on `WORKER_INTERVAL_MS` and stops cleanly on
+  SIGINT/SIGTERM. It refreshes every tracked listing that belongs to a registered/enabled
+  provider, with bounded provider concurrency, per-provider request throttling, per-request
+  timeouts, and retries with exponential backoff/jitter (honoring `Retry-After`). It
+  records `listings.last_checked_at`/`last_check_outcome`, updates changed listing/vehicle
+  fields, appends idempotent price history, inserts idempotent change events, and stores
+  sanitized provider refresh summaries in provider metadata. Failed checks never change a
+  listing's availability status. The mock provider is enabled by default
+  (`MOCK_PROVIDER_ENABLED`); other providers must be composed explicitly and use the
+  shared adapter contract.
+- Web provides the Phase 1 React search interface: filters (including US radius),
+  sorting, pagination, grid/list view, safe source links, missing-value formatting, and
+  partial-provider failure warnings through the typed API client. Tracking/dashboard UI
+  is not implemented yet.
 
 Package dependency direction (enforced by convention and TypeScript project references):
 
 ```
 domain  ◀── core  ◀── server, worker
-domain  ◀── providers/*  ◀── server (composition root only)
+domain  ◀── providers/*  ◀── server, worker (composition roots only)
 domain, core, db  ◀── server, worker
 web ──HTTP──▶ server (no direct imports of provider or db code)
 ```
@@ -152,17 +173,23 @@ Tiered, deterministic, pure functions:
 No automatic merging or discarding. The user sees which sources list the same vehicle.
 Cross-session matching cannot use VIN because VINs are not stored.
 
-### 2.6 Monitoring and Change Detection (Planned)
+### 2.6 Monitoring and Change Detection
 
-- Each check produces an explicit outcome: `unchanged`, price/attribute change,
-  `unavailable` (explicit provider signal), `fetch_error`, `rate_limited`, or
-  `provider_outage`.
-- Only an explicit `unavailable` outcome may mark a listing unavailable. Errors, timeouts,
-  auth failures, and 5xx responses leave status unchanged and record the failed check.
-- Price history rows and change events carry an idempotency key (listing + type + new
-  value hash) so retries and overlapping runs cannot duplicate events.
-- Worker runs as a separate process from the API; it shares the SQLite database and core
-  logic. Concurrency and lock handling are chosen before enabling frequent schedules.
+Core rules and the standalone worker are implemented (see §1). Remaining related work is
+notifications generation from change events (Phase 5) and any future provider-specific
+refresh capabilities.
+
+- Each check produces an explicit outcome: `unchanged`, `changed`,
+  `explicitly_unavailable`, `fetch_error`, `rate_limited`, `auth_failure`,
+  `provider_outage`, or `malformed_response`.
+- Only an explicit `not_found`/`unavailable`/`removed`/`sold` provider signal may mark a
+  listing unavailable. Errors, timeouts, auth failures, 429s, and 5xx responses leave
+  status and listing data unchanged and record the failed check outcome.
+- Price history rows and change events carry idempotency keys derived from the previous
+  listing snapshot version and change values, so retries and overlapping runs cannot
+  duplicate events.
+- The worker is a separate process from the API and shares SQLite via short synchronous
+  transactions with a busy timeout.
 
 ## 3. Open Architecture Work (Phase 1 Inputs)
 
