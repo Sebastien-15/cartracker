@@ -17,6 +17,8 @@
     "@cartracker/domain": "workspace:*"
   },
   "devDependencies": {
+    "@cartracker/provider-mock": "workspace:*",
+    "@types/node": "^26.6.12",
     "vitest": "^5.1.2"
   }
 }

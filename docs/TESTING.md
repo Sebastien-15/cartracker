@@ -24,15 +24,15 @@ CI runs all of these in `.github/workflows/ci.yml`.
 - Cross-package imports in tests resolve to built `dist/` output of workspace packages,
   which is why `pnpm test` runs `tsc -b` first.
 
-## Current Coverage (Phase 0)
+## Current Coverage (Phase 1 in progress)
 
-| Package                     | Test file                                    | What it verifies                                                             |
-| --------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------- |
-| `@cartracker/domain`        | `packages/domain/test/index.test.ts`         | Schema version is positive; provider ID validation accepts/rejects correctly |
-| `@cartracker/core`          | `packages/core/test/index.test.ts`           | Core can import the domain package                                           |
-| `@cartracker/db`            | `packages/db/test/index.test.ts`             | In-memory SQLite opens, runs a Drizzle query, foreign keys enabled           |
-| `@cartracker/provider-mock` | `packages/providers/mock/test/index.test.ts` | Mock provider ID is valid                                                    |
-| `@cartracker/server`        | `apps/server/test/server.test.ts`            | `GET /health` response shape; unknown route returns 404                      |
+| Package                     | Test files                                                                                                                                                | What they verify                                                                                                                                                                            |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@cartracker/domain`        | `test/index.test.ts`, `listing.test.ts`, `search.test.ts`, `provider-adapter.test.ts`                                                                     | Schema version, normalized listing/vehicle validation, search filters/sort, provider adapter contract and error taxonomy                                                                    |
+| `@cartracker/core`          | `test/index.test.ts`, `geo.test.ts`, `registry.test.ts`, `search.test.ts`                                                                                 | ZIP dataset resolution, Haversine distance, provider registry enable/disable, filters, sorting, pagination, concurrency/timeouts, partial results, radius, sanitized logs, mock integration |
+| `@cartracker/db`            | `test/index.test.ts`, `schema.test.ts`, `listings.test.ts`, `monitoring.test.ts`, `providers-vehicles.test.ts`, `tracking-notifications-settings.test.ts` | In-memory SQLite, migrations, schema constraints, repositories, monitoring/change-event idempotency, tracking/notifications/settings                                                        |
+| `@cartracker/provider-mock` | `test/index.test.ts`, `adapter.test.ts`                                                                                                                   | Synthetic fixtures, filters/pagination/detail/status, no VINs, normalization and failure modes                                                                                              |
+| `@cartracker/server`        | `test/server.test.ts`                                                                                                                                     | `GET /health` response shape; unknown route returns 404                                                                                                                                     |
 
 The web app has no unit tests yet; it is type-checked and built. End-to-end tests are
 planned once there are user workflows to test.

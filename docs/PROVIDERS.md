@@ -37,10 +37,11 @@ explicitly unavailable listing and records with missing optional fields). All fi
 is synthetic; URLs use the reserved `.invalid` TLD and no VIN values or VIN-like strings are
 present. The adapter performs no network calls and needs no credentials.
 
-- `searchVehicles(filters, options)` applies attribute, text-location, and provider filters
-  over active listings, sorts by stable provider listing ID, and returns cursor pagination
-  (`nextCursor`, `total`). Radius filtering is intentionally left to the core search
-  coordinator, which owns the bundled US ZIP-centroid dataset.
+- `searchVehicles(filters, options)` applies attribute and provider filters over active
+  listings, sorts by stable provider listing ID, and returns cursor pagination
+  (`nextCursor`, `total`). Location/radius filtering is intentionally left to the core
+  search coordinator, which owns the bundled US ZIP-centroid dataset and applies the
+  authoritative radius filter to merged results.
 - `getVehicleDetails(providerListingId)` returns `found`, `not_found`, or `unavailable`.
 - `getProviderStatus()` returns a safe health record (`ok`/`degraded`/`error`).
 - `normalizeVehicleData(rawData)` validates untrusted payloads against the normalized
