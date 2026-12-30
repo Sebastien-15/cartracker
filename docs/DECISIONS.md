@@ -145,3 +145,34 @@ check or direct push could still land changes on `main`.
 
 **Consequences:** Every change after this ADR goes through a PR and must have all
 required checks green before merge. Workflows must not be weakened to bypass checks.
+
+## ADR-009: Search API error envelope and explicit provider enablement
+
+**Date:** 2026-12-30
+**Status:** Accepted
+
+**Context:** The Phase 1 HTTP API must expose search, listing detail, and provider
+health without leaking provider internals, secrets, VINs, or stack traces, and must keep
+provider failures from failing whole searches.
+
+**Decision:**
+
+- API errors use the shared `@cartracker/domain` envelope
+  `{ error, message, details?, providerId?, outcome? }`. Validation failures return
+  `400 validation_error` with `details`; semantic location errors return `400` with the
+  specific `SearchInputError` code; unknown routes return structured `404 not_found`;
+  unexpected failures return generic `500 internal_error` without internal details.
+- Search always returns `200` with per-provider status entries when a provider fails,
+  times out, is rate limited, or returns malformed data. Listing detail provider
+  failures return `502 provider_error` with sanitized message and `providerId`/`outcome`.
+  Provider health probes isolate failures per provider in the `200` providers response.
+- Provider error/status messages are sanitized in core (VIN-like values and common
+  credential patterns redacted) before being returned or logged; provider logs include
+  `providerId` context.
+- Only the synthetic mock provider is registered by default and is controlled by
+  `MOCK_PROVIDER_ENABLED` (default `true`). No external provider is enabled implicitly.
+  Tests inject fake adapters directly into the server composition root.
+
+**Consequences:** Clients and the web UI can rely on one error shape and on partial
+search results with visible provider warnings. Adding a real provider requires explicit
+server composition and enablement configuration; credentials remain environment-only.

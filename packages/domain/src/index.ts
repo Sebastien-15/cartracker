@@ -4,6 +4,7 @@
  */
 export const DOMAIN_SCHEMA_VERSION = 1;
 
+export * from "./api.js";
 export * from "./enums.js";
 export * from "./listing.js";
 export * from "./primitives.js";

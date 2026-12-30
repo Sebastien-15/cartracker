@@ -11,7 +11,9 @@ locally on `127.0.0.1` with no authentication and no deployment.
 ```
 ┌──────────────────────┐      HTTP      ┌──────────────────────┐
 │ apps/web (React+Vite)│ ─────────────▶ │ apps/server (Fastify)│
-│ placeholder page     │                │ GET /health only     │
+│ placeholder page     │                │ /health, /api/search,│
+│                      │                │ /api/listings,       │
+│                      │                │ /api/providers       │
 └──────────────────────┘                └──────────┬───────────┘
                                                    │ imports
                                   ┌────────────────┴────────────────┐
@@ -29,7 +31,11 @@ packages/providers/mock   MockProviderAdapter implementing the domain provider c
 
 What actually works:
 
-- `GET /health` on the Fastify server returns `{ status, domainSchemaVersion }`.
+- The Fastify server exposes `GET /health`, `GET /api/search`,
+  `GET /api/listings/:providerId/:providerListingId`, and `GET /api/providers`, with
+  Zod-validated query/params, structured error payloads, and per-provider failure
+  isolation. It composes the mock provider by default (`MOCK_PROVIDER_ENABLED`) and
+  `ProviderRegistry`/`SearchCoordinator`/`ProviderService` from core.
 - `@cartracker/domain` defines Zod schemas and inferred types for the normalized
   listing/vehicle records (no VIN), search filters/query, sort/pagination, tolerant
   provider enums, the separate transient-only VIN type, `providerIdSchema`, and
@@ -43,11 +49,12 @@ What actually works:
   and simulated failure modes).
 - `@cartracker/db` defines the Drizzle schema, SQL migrations, and repositories (see
   `docs/DATABASE.md`); `openDatabase(filename)` opens SQLite with foreign keys and WAL.
-- `@cartracker/core` implements `ProviderRegistry` and `SearchCoordinator`: concurrent,
-  bounded provider fan-out with per-provider timeouts and partial results; filtering,
-  deterministic sorting, pagination, and US radius search backed by the bundled GeoNames
-  ZIP-centroid dataset (`packages/core/data/`, CC BY 4.0 attribution). A post-processing
-  hook is the Phase 4 duplicate-grouping seam.
+- `@cartracker/core` implements `ProviderRegistry`, `SearchCoordinator`, and
+  `ProviderService`: concurrent, bounded provider fan-out with per-provider timeouts and
+  partial results; filtering, deterministic sorting, pagination, and US radius search
+  backed by the bundled GeoNames ZIP-centroid dataset (`packages/core/data/`, CC BY 4.0
+  attribution); listing detail/status lookups with sanitized errors and logs. A
+  post-processing hook is the Phase 4 duplicate-grouping seam.
 - `apps/worker` contains a placeholder entry point; no background jobs yet.
 - Web renders a placeholder page; it does not call the API yet.
 
@@ -55,14 +62,15 @@ Package dependency direction (enforced by convention and TypeScript project refe
 
 ```
 domain  ◀── core  ◀── server, worker
-domain  ◀── providers/*  ◀── (later) server via registry/core
+domain  ◀── providers/*  ◀── server (composition root only)
 domain, core, db  ◀── server, worker
 web ──HTTP──▶ server (no direct imports of provider or db code)
 ```
 
-`domain` has no internal dependencies. `core` may depend on `domain`. Provider packages
-depend on `domain` and never on `core`, `db`, `server`, or `web`. `db` depends on neither
-`core` nor providers.
+`domain` has no internal dependencies. `core` may depend on `domain` but never imports a
+provider package. Provider packages depend on `domain` and never on `core`, `db`,
+`server`, or `web`. The server composes concrete adapters into the core registry but
+contains no provider-specific logic. `db` depends on neither `core` nor providers.
 
 ## 2. Planned Architecture (Not Yet Implemented)
 

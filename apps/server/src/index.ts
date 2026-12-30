@@ -1,17 +1,19 @@
+import { loadConfig } from "./config.js";
 import { buildServer } from "./server.js";
 
-const host = process.env.HOST ?? "127.0.0.1";
-const port = Number(process.env.PORT ?? 3000);
-
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  process.stderr.write(`Invalid PORT value: ${process.env.PORT ?? ""}\n`);
+let config: ReturnType<typeof loadConfig>;
+try {
+  config = loadConfig(process.env);
+} catch (error: unknown) {
+  const message = error instanceof Error ? error.message : "Invalid server configuration";
+  process.stderr.write(`Invalid configuration: ${message}\n`);
   process.exit(1);
 }
 
-const server = buildServer();
+const server = buildServer({ mockProviderEnabled: config.mockProviderEnabled });
 
 try {
-  await server.listen({ host, port });
+  await server.listen({ host: config.host, port: config.port });
 } catch (error) {
   server.log.error(error);
   process.exit(1);
