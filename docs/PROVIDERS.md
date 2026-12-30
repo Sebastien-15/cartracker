@@ -4,13 +4,12 @@
 
 **No external provider is approved or integrated.** Phase 2 provider research was
 completed on 2026-12-29 and is recorded below; it awaits lead selection. The only
-provider-related code is the placeholder package `packages/providers/mock`, which currently
-exports only the provider identifier `mock`. Adapter implementation and fixture data arrive
-after Phase 1.
+implemented provider is the built-in `mock` provider (`packages/providers/mock`), which
+serves deterministic synthetic fixtures for local development and tests.
 
 | Source                   | Type                 | Status (2026-12-29)                                         | Access decision                                                                  |
 | ------------------------ | -------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Mock provider            | Internal fixtures    | Placeholder                                                 | Package scaffold only; no adapter or data yet                                    |
+| Mock provider            | Internal fixtures    | Implemented                                                 | Synthetic fixture adapter; no network access or real data                        |
 | Cars.com                 | Marketplace          | Not integrated                                              | Scraping prohibited; no public listings API; partner/dealer integration only     |
 | AutoTrader               | Marketplace          | Not integrated                                              | Scraping prohibited; no public listings API; dealer/Cox partner integration      |
 | CarGurus                 | Marketplace          | Not integrated                                              | Scraping prohibited; developer APIs are dealer/partner-only, not listing search  |
@@ -29,6 +28,27 @@ after Phase 1.
 
 The table records research and plan status only. No provider is integrated, and no provider
 may be integrated without lead approval of the selection in this document.
+
+## Built-in Mock Provider
+
+`@cartracker/provider-mock` implements the shared `ProviderAdapter` contract from
+`@cartracker/domain` over deterministic synthetic fixtures (26 listings, including one
+explicitly unavailable listing and records with missing optional fields). All fixture data
+is synthetic; URLs use the reserved `.invalid` TLD and no VIN values or VIN-like strings are
+present. The adapter performs no network calls and needs no credentials.
+
+- `searchVehicles(filters, options)` applies attribute, text-location, and provider filters
+  over active listings, sorts by stable provider listing ID, and returns cursor pagination
+  (`nextCursor`, `total`). Radius filtering is intentionally left to the core search
+  coordinator, which owns the bundled US ZIP-centroid dataset.
+- `getVehicleDetails(providerListingId)` returns `found`, `not_found`, or `unavailable`.
+- `getProviderStatus()` returns a safe health record (`ok`/`degraded`/`error`).
+- `normalizeVehicleData(rawData)` validates untrusted payloads against the normalized
+  listing schema and strips VIN and unknown fields.
+- Transport-style failures use `ProviderError` with codes `timeout`, `rate_limited`,
+  `auth_failed`, `provider_unreachable`, `malformed_response`, `invalid_request`, or
+  `unexpected_error`. Tests can construct `MockProviderAdapter({ failureMode })` to exercise
+  those paths.
 
 ## Sourcing Policy (Lead-Approved)
 
