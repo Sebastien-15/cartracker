@@ -73,6 +73,7 @@ describe("database schema", () => {
         "attributes",
         "status",
         "last_checked_at",
+        "last_check_outcome",
       ]) {
         expect(byName.get(name)?.notnull, name).toBe(0);
       }
@@ -123,6 +124,18 @@ describe("database schema", () => {
           .run(provider.id, "bad-status", vehicle.id, "not-a-status"),
       );
       expect(invalidStatus).toBe("SQLITE_CONSTRAINT_CHECK");
+
+      const listing = repos.listings.upsert({
+        providerId: provider.id,
+        providerListingId: "check-outcome",
+        vehicleId: vehicle.id,
+      });
+      const invalidOutcome = sqliteErrorCode(() =>
+        connection.sqlite
+          .prepare("update listings set last_check_outcome = ? where id = ?")
+          .run("not-an-outcome", listing.id),
+      );
+      expect(invalidOutcome).toBe("SQLITE_CONSTRAINT_CHECK");
 
       const invalidTracking = sqliteErrorCode(() =>
         connection.sqlite

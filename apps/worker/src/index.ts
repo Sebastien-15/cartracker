@@ -1,9 +1,115 @@
-import { CORE_PACKAGE_NAME } from "@cartracker/core";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { runRefreshJob } from "./refresh.js";
+import { createRepositories, openDatabase } from "@cartracker/db";
+import { MockProviderAdapter } from "@cartracker/provider-mock";
+import type { ProviderAdapter } from "@cartracker/domain";
+import {
+  ConfigError,
+  WORKER_USAGE,
+  loadWorkerConfig,
+  parseWorkerCliArgs,
+  type WorkerConfig,
+} from "./config.js";
+import { defaultWorkerLogger } from "./logger.js";
 
-/**
- * Background worker placeholder. Listing refresh and change-detection jobs are
- * implemented in Phase 3 (see docs/ARCHITECTURE.md).
- */
-process.stdout.write(
-  `CarTracker worker bootstrap (${CORE_PACKAGE_NAME}): background jobs are not implemented yet.\n`,
-);
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Unknown error";
+}
+
+async function main(): Promise<void> {
+  let cli: ReturnType<typeof parseWorkerCliArgs>;
+  try {
+    cli = parseWorkerCliArgs(process.argv.slice(2));
+  } catch (error: unknown) {
+    process.stderr.write(`Invalid worker arguments: ${errorMessage(error)}\n`);
+    process.stderr.write(WORKER_USAGE);
+    process.exitCode = 2;
+    return;
+  }
+  if (cli.help) {
+    process.stdout.write(WORKER_USAGE);
+    return;
+  }
+
+  let config: WorkerConfig;
+  try {
+    config = loadWorkerConfig(process.env);
+  } catch (error: unknown) {
+    process.stderr.write(`Invalid worker configuration: ${errorMessage(error)}\n`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const connection = openDatabase(config.databasePath);
+  const repos = createRepositories(connection.db);
+  const adapters: ProviderAdapter[] = config.mockProviderEnabled ? [new MockProviderAdapter()] : [];
+  const runOnce = async (): Promise<void> => {
+    await runRefreshJob({
+      repos,
+      adapters,
+      logger: defaultWorkerLogger,
+      providerTimeoutMs: config.providerTimeoutMs,
+      providerConcurrency: config.providerConcurrency,
+      minProviderIntervalMs: config.providerMinIntervalMs,
+      maxRetries: config.retryMaxRetries,
+      retryBaseDelayMs: config.retryBaseDelayMs,
+      retryMaxDelayMs: config.retryMaxDelayMs,
+    });
+  };
+
+  try {
+    if (cli.once) {
+      await runOnce();
+      return;
+    }
+
+    let stopping = false;
+    let timer: NodeJS.Timeout | null = null;
+    let wake: (() => void) | null = null;
+    const stop = (): void => {
+      stopping = true;
+      if (timer !== null) clearTimeout(timer);
+      wake?.();
+    };
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+
+    while (!stopping) {
+      try {
+        await runOnce();
+      } catch (error: unknown) {
+        defaultWorkerLogger.warn("Worker refresh run crashed", {
+          errorName: error instanceof Error ? error.name : "Error",
+          errorMessage: errorMessage(error),
+        });
+        if (cli.once) throw error;
+      }
+      if (stopping) break;
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        timer = setTimeout(() => {
+          timer = null;
+          wake = null;
+          resolve();
+        }, config.intervalMs);
+      });
+    }
+    process.removeListener("SIGINT", stop);
+    process.removeListener("SIGTERM", stop);
+  } catch (error: unknown) {
+    process.stderr.write(`Worker failed: ${errorMessage(error)}\n`);
+    process.exitCode = 1;
+  } finally {
+    connection.close();
+  }
+}
+
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  await main();
+}
+
+export { ConfigError };

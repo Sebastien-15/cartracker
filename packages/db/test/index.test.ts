@@ -15,6 +15,8 @@ describe("openDatabase", () => {
       expect(row?.answer).toBe(1);
       const foreignKeys = connection.sqlite.pragma("foreign_keys", { simple: true });
       expect(foreignKeys).toBe(1);
+      const busyTimeout = connection.sqlite.pragma("busy_timeout", { simple: true });
+      expect(busyTimeout).toBe(5000);
     } finally {
       connection.close();
     }
@@ -56,6 +58,17 @@ describe("openDatabase", () => {
     } finally {
       connection.close();
     }
+  });
+
+  it("supports a custom busy timeout and rejects invalid values", () => {
+    const connection = openDatabase(":memory:", { busyTimeoutMs: 1234 });
+    try {
+      expect(connection.sqlite.pragma("busy_timeout", { simple: true })).toBe(1234);
+    } finally {
+      connection.close();
+    }
+    expect(() => openDatabase(":memory:", { busyTimeoutMs: -1 })).toThrow(RangeError);
+    expect(() => openDatabase(":memory:", { busyTimeoutMs: 1.5 })).toThrow(RangeError);
   });
 
   it("auto-migrates by default and supports repositories", () => {

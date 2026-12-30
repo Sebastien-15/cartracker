@@ -6,9 +6,9 @@ import {
   type ProviderInfo,
   type ProviderListingId,
   isProviderError,
-  providerListingLookupSchema,
   providerStatusSchema,
 } from "@cartracker/domain";
+import { fetchProviderListing } from "./provider-lookup.js";
 import type { ProviderRegistry } from "./registry.js";
 import { sanitizeProviderMessage } from "./sanitize.js";
 import type { SearchLogger } from "./search.js";
@@ -75,42 +75,16 @@ export class ProviderService {
     if (!entry.enabled) return { outcome: "provider_disabled" };
 
     const startedAt = Date.now();
-    try {
-      const raw = await withProviderTimeout(
-        entry.adapter.getVehicleDetails(providerListingId),
-        this.providerTimeoutMs,
-        providerId,
-      );
-      const parsed = providerListingLookupSchema.safeParse(raw);
-      if (!parsed.success) {
-        return this.lookupError(
-          providerId,
-          "malformed_response",
-          `Provider "${providerId}" returned a malformed listing lookup result`,
-          Date.now() - startedAt,
-        );
-      }
-      if (parsed.data.outcome === "found") {
-        if (parsed.data.listing.providerId !== providerId) {
-          return this.lookupError(
-            providerId,
-            "malformed_response",
-            `Provider "${providerId}" returned a listing attributed to another provider`,
-            Date.now() - startedAt,
-          );
-        }
-        return { outcome: "found", listing: parsed.data.listing };
-      }
-      return { outcome: parsed.data.outcome };
-    } catch (error: unknown) {
-      const code: ProviderErrorCode | "error" = isProviderError(error) ? error.code : "error";
-      const rawMessage = isProviderError(error)
-        ? error.message
-        : error instanceof Error && error.message.trim().length > 0
-          ? error.message
-          : "Provider request failed";
-      return this.lookupError(providerId, code, rawMessage, Date.now() - startedAt);
+    const result = await fetchProviderListing(
+      entry.adapter,
+      providerListingId,
+      this.providerTimeoutMs,
+    );
+    if (result.outcome === "found") return { outcome: "found", listing: result.listing };
+    if (result.outcome === "not_found" || result.outcome === "unavailable") {
+      return { outcome: result.outcome };
     }
+    return this.lookupError(providerId, result.code, result.message, Date.now() - startedAt);
   }
 
   /**

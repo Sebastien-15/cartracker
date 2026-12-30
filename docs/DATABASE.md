@@ -10,17 +10,18 @@
   rules live in this package; repositories only validate boundary inputs and
   persist/query.
 - **Connection:** `openDatabase(filename, options?)` in `packages/db/src/database.ts`
-  opens SQLite, enables `foreign_keys = ON`, enables WAL for file databases, creates
-  the parent directory for file-backed paths, and applies pending migrations by
-  default (`options.migrate` defaults to `true`). It returns `{ db, sqlite, close }`.
+  opens SQLite, enables `foreign_keys = ON`, sets `busy_timeout` (default `5000` ms via
+  `options.busyTimeoutMs`), enables WAL for file databases, creates the parent directory
+  for file-backed paths, and applies pending migrations by default (`options.migrate`
+  defaults to `true`). It returns `{ db, sqlite, close }`.
 - **Migrations at runtime:** `migrateDatabase(db, { migrationsFolder? })` is exported
   for explicit control. `MIGRATIONS_FOLDER` points at the packaged `drizzle/`
   directory. Already-applied migrations are recorded in `__drizzle_migrations`, so
   re-running is safe.
 - **Database path:** `DATABASE_PATH` (default `./data/cartracker.db`, resolved from
-  the repository root by the migration CLI) is documented in `.env.example`. The
-  server/worker do not open the database yet; consumers call `openDatabase` when they
-  are wired up.
+  the repository root by the migration CLI and worker) is documented in `.env.example`.
+  The monitoring worker opens the database on startup (`apps/worker`); the API server
+  does not open it yet and remains stateless.
 - **Local-only:** There are no `users`, `sessions`, `accounts`, passwords, or
   per-user ownership columns (lead decision ADR-002).
 
@@ -36,8 +37,8 @@
 | `migrateDatabase(db)`                                                  | Programmatic migration for application startup/tests; called automatically by `openDatabase(..., { migrate: true })` (the default). |
 
 Fresh databases are brought to the current schema by `openDatabase` or
-`migrateDatabase`. Migrations are deterministic SQL files (`0000_initial_schema.sql` and
-later) applied in journal order. To change the schema: edit `src/schema.ts`, generate a
+`migrateDatabase`. Migrations are deterministic SQL files (`0000_initial_schema.sql`,
+`0001_listing_last_check_outcome.sql`, and later) applied in journal order. To change the schema: edit `src/schema.ts`, generate a
 new migration, inspect the generated SQL, run `db:check` and the test suite, then
 commit the schema, migration SQL, and `drizzle/meta/` snapshot together. Do not edit
 migrations that have already been applied to a persistent database; add a new one.
@@ -71,9 +72,10 @@ These apply to every table and migration:
    unique when present (SQLite allows multiple `NULL`s). Retries return the existing
    row instead of inserting a duplicate.
 8. **Availability vs failure.** The database persists `listings.status`; monitoring
-   may set `unavailable` only after an explicit provider signal. Fetch failures must
-   not change status. Callers record failures separately (and may update
-   `last_checked_at` without touching status).
+   may set `unavailable`/`removed`/`sold` only after an explicit provider signal. Fetch
+   failures must not change status or listing data. Every check records its outcome in
+   `listings.last_check_outcome` and updates `last_checked_at`; provider-level refresh
+   summaries are stored in `providers.metadata` (sanitized, no messages/secrets/VINs).
 9. **Timestamps and status defaults are applied by SQL defaults** where a value is
    always known on creation (`created_at`, `updated_at`, `first_observed_at`,
    `last_updated_at`, provider `enabled`, tracking `status`, notification

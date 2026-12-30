@@ -1,0 +1,1 @@
+ALTER TABLE `listings` ADD `last_check_outcome` text CONSTRAINT "listings_last_check_outcome_valid" CHECK(`last_check_outcome` IS NULL OR `last_check_outcome` IN ('unchanged', 'changed', 'explicitly_unavailable', 'fetch_error', 'rate_limited', 'auth_failure', 'provider_outage', 'malformed_response'));

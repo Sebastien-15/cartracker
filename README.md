@@ -6,9 +6,9 @@ them into one schema, identify likely duplicate listings, and let the user save,
 and monitor vehicles for price and availability changes.
 
 > **Project status: Phase 1 — foundation in progress.**
-> The normalized domain schema, mock provider, search API, and local React search
-> interface are implemented. Tracking, monitoring, notifications, and external provider
-> integrations are not implemented yet.
+> The normalized domain schema, mock provider, search API, local React search
+> interface, and background monitoring worker are implemented. The tracking dashboard,
+> notifications, and external provider integrations are not implemented yet.
 
 ## Key Constraints
 
@@ -39,7 +39,7 @@ cp .env.example .env
 | ---------------------------------------- | ---------------------------------------------------------------------------- |
 | `pnpm dev:server`                        | Build workspace packages and start the API in watch mode on `127.0.0.1:3000` |
 | `pnpm dev:web`                           | Start the Vite dev server for the React app on `http://localhost:5173`       |
-| `pnpm dev:worker`                        | Start the worker placeholder in watch mode                                   |
+| `pnpm dev:worker`                        | Start the background monitoring worker in watch mode                         |
 | `pnpm build`                             | Build all TypeScript packages, the server/worker, and the web app            |
 | `pnpm typecheck`                         | Type-check packages, tests, and the web app                                  |
 | `pnpm test`                              | Build packages and run all Vitest suites                                     |
@@ -48,6 +48,7 @@ cp .env.example .env
 | `pnpm format:check`                      | Verify formatting without writing                                            |
 | `pnpm check`                             | Run Biome lint + format check in one pass                                    |
 | `pnpm --filter @cartracker/server start` | Run the built server (`node apps/server/dist/index.js`)                      |
+| `pnpm --filter @cartracker/worker start` | Run the built worker in interval mode (append `-- --once` for one pass)      |
 | `pnpm --filter @cartracker/web test`     | Run only the web component/unit tests (build shared packages first)          |
 
 ## Local Development
@@ -96,6 +97,6 @@ docs/                  Project documentation
 | 0     | Bootstrap: repo, tooling, CI, docs                                      | Done        |
 | 1     | Foundation: domain schema, adapter interface, mock provider, search, UI | In progress |
 | 2     | First real source (authorized feed/API or ToS-permitting source)        | Not started |
-| 3     | Tracking, price history, monitoring worker, dashboard (no auth)         | Not started |
+| 3     | Tracking, price history, monitoring worker, dashboard (no auth)         | In progress |
 | 4     | Multi-provider, duplicate detection, provider health                    | Not started |
 | 5     | Notifications, saved searches, polish, security/performance review      | Not started |

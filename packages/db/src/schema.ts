@@ -114,6 +114,7 @@ export const listings = sqliteTable(
     firstObservedAt: timestampColumn("first_observed_at"),
     lastUpdatedAt: timestampColumn("last_updated_at"),
     lastCheckedAt: text("last_checked_at"),
+    lastCheckOutcome: text("last_check_outcome"),
   },
   (table) => [
     uniqueIndex("listings_provider_listing_unique").on(table.providerId, table.providerListingId),
@@ -141,6 +142,10 @@ export const listings = sqliteTable(
     check(
       "listings_status_valid",
       sql`${table.status} IS NULL OR ${table.status} IN ('active', 'unavailable', 'sold', 'removed')`,
+    ),
+    check(
+      "listings_last_check_outcome_valid",
+      sql`${table.lastCheckOutcome} IS NULL OR ${table.lastCheckOutcome} IN ('unchanged', 'changed', 'explicitly_unavailable', 'fetch_error', 'rate_limited', 'auth_failure', 'provider_outage', 'malformed_response')`,
     ),
   ],
 );

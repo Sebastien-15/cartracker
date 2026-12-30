@@ -176,3 +176,45 @@ provider failures from failing whole searches.
 **Consequences:** Clients and the web UI can rely on one error shape and on partial
 search results with visible provider warnings. Adding a real provider requires explicit
 server composition and enablement configuration; credentials remain environment-only.
+
+## ADR-010: Monitoring refresh outcomes, persistence, and concurrency safety
+
+**Date:** 2026-12-30
+**Status:** Accepted
+
+**Context:** Phase 3 requires the worker to refresh tracked listings and record price
+history/change events without ever misinterpreting provider failures as unavailability or
+duplicating events across retries. The API server and worker may access the same SQLite
+file concurrently.
+
+**Decision:**
+
+- Monitoring change planning is pure and lives in `packages/core/src/monitoring.ts`.
+  Successful lookups map to `unchanged`, `changed`, or `explicitly_unavailable`;
+  provider failures map to `fetch_error`, `rate_limited`, `auth_failure`,
+  `provider_outage`, or `malformed_response`. Only explicit provider detail outcomes
+  (`not_found`, `unavailable`) or explicit listing statuses (`unavailable`, `removed`,
+  `sold`) may change listing availability.
+- Every check updates `listings.last_checked_at` and `listings.last_check_outcome`
+  (new nullable column with a `CHECK` constraint) and provider refresh summaries are
+  stored in sanitized `providers.metadata.lastRefresh`. Failures touch only those check
+  fields, never status/listing data.
+- Price history rows and change events use deterministic idempotency keys derived from
+  listing ID, change type/value, and the previous snapshot version (`lastCheckedAt`), so
+  re-running the same refresh or retrying after a partial write cannot insert duplicates.
+  Initial price observations are recorded once per listing; unchanged checks do not
+  append history.
+- The worker is a standalone process with `--once` and interval modes, provider-level
+  bounded concurrency, per-provider request throttling, per-request timeouts, retries
+  with exponential backoff/jitter, and `Retry-After` support. SQLite is opened with
+  `busy_timeout` (default 5000 ms) and short synchronous writes to coordinate shared
+  access with the API.
+- Provider failures are isolated per listing and recorded rather than aborting a run;
+  logs and result messages use core's sanitizer to redact VIN-like values and common
+  credential patterns.
+
+**Consequences:** Tracked listings retain their prior availability when providers
+fail/time out, while the latest check outcome remains visible for diagnostics. Retries
+and repeated scheduled runs are safe. Changing what counts as a reportable attribute
+change or idempotency key requires updating core monitoring tests and may affect
+existing change-event history semantics.

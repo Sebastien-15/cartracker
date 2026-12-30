@@ -40,6 +40,8 @@ export interface UpsertListingInput {
   lastUpdatedAt?: string;
   /** Preserved on conflict unless explicitly supplied (pass `null` to clear). */
   lastCheckedAt?: string | null;
+  /** Outcome of the last monitoring check; preserved unless supplied. */
+  lastCheckOutcome?: string | null;
 }
 
 export interface UpdateListingInput {
@@ -60,6 +62,7 @@ export interface UpdateListingInput {
   status?: ListingStatus | null;
   lastUpdatedAt?: string;
   lastCheckedAt?: string | null;
+  lastCheckOutcome?: string | null;
 }
 
 export type ListingSortField = "price" | "mileage" | "year" | "firstObservedAt";
@@ -202,6 +205,9 @@ export function createListingRepository(db: CarTrackerDatabase): ListingReposito
       if (input.lastCheckedAt !== undefined) {
         conflictSet.lastCheckedAt = input.lastCheckedAt;
       }
+      if (input.lastCheckOutcome !== undefined) {
+        conflictSet.lastCheckOutcome = input.lastCheckOutcome;
+      }
       const row = db
         .insert(listings)
         .values({
@@ -210,6 +216,7 @@ export function createListingRepository(db: CarTrackerDatabase): ListingReposito
           ...snapshot,
           firstObservedAt: input.firstObservedAt ?? now,
           lastCheckedAt: input.lastCheckedAt ?? null,
+          lastCheckOutcome: input.lastCheckOutcome ?? null,
         })
         .onConflictDoUpdate({
           target: [listings.providerId, listings.providerListingId],
@@ -319,6 +326,7 @@ export function createListingRepository(db: CarTrackerDatabase): ListingReposito
       if (input.status !== undefined) changes.status = input.status;
       if (input.lastUpdatedAt !== undefined) changes.lastUpdatedAt = input.lastUpdatedAt;
       if (input.lastCheckedAt !== undefined) changes.lastCheckedAt = input.lastCheckedAt;
+      if (input.lastCheckOutcome !== undefined) changes.lastCheckOutcome = input.lastCheckOutcome;
 
       if (Object.keys(changes).length === 0) {
         return db.select().from(listings).where(eq(listings.id, id)).get();
