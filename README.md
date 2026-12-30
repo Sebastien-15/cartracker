@@ -5,10 +5,10 @@ market. It is designed to aggregate vehicle listings from multiple sources, norm
 them into one schema, identify likely duplicate listings, and let the user save, compare,
 and monitor vehicles for price and availability changes.
 
-> **Project status: Phase 0 — bootstrap.**
-> The monorepo, tooling, CI, and documentation are in place. No vehicle search, tracking,
-> provider integration, or monitoring functionality is implemented yet. The only working
-> runtime behaviour is a `GET /health` endpoint.
+> **Project status: Phase 1 — foundation in progress.**
+> The normalized domain schema, mock provider, search API, and local React search
+> interface are implemented. Tracking, monitoring, notifications, and external provider
+> integrations are not implemented yet.
 
 ## Key Constraints
 
@@ -38,7 +38,7 @@ cp .env.example .env
 | Command                                  | Description                                                                  |
 | ---------------------------------------- | ---------------------------------------------------------------------------- |
 | `pnpm dev:server`                        | Build workspace packages and start the API in watch mode on `127.0.0.1:3000` |
-| `pnpm dev:web`                           | Start the Vite dev server for the React app                                  |
+| `pnpm dev:web`                           | Start the Vite dev server for the React app on `http://localhost:5173`       |
 | `pnpm dev:worker`                        | Start the worker placeholder in watch mode                                   |
 | `pnpm build`                             | Build all TypeScript packages, the server/worker, and the web app            |
 | `pnpm typecheck`                         | Type-check packages, tests, and the web app                                  |
@@ -48,6 +48,22 @@ cp .env.example .env
 | `pnpm format:check`                      | Verify formatting without writing                                            |
 | `pnpm check`                             | Run Biome lint + format check in one pass                                    |
 | `pnpm --filter @cartracker/server start` | Run the built server (`node apps/server/dist/index.js`)                      |
+| `pnpm --filter @cartracker/web test`     | Run only the web component/unit tests (build shared packages first)          |
+
+## Local Development
+
+Run the API and web app in two terminals:
+
+```bash
+pnpm dev:server
+pnpm dev:web
+```
+
+The Vite dev server proxies `/api` requests to `http://127.0.0.1:3000`, so the search
+interface talks to the local Fastify API without extra configuration. To point the web
+app at a different API origin, set `VITE_API_BASE_URL` (for example in `.env.local`); when
+unset, the client uses same-origin `/api` requests. The web app only calls the CarTracker
+API and contains no provider-specific or scraping logic.
 
 ## Repository Layout
 
@@ -78,7 +94,7 @@ docs/                  Project documentation
 | Phase | Scope                                                                   | Status      |
 | ----- | ----------------------------------------------------------------------- | ----------- |
 | 0     | Bootstrap: repo, tooling, CI, docs                                      | Done        |
-| 1     | Foundation: domain schema, adapter interface, mock provider, search, UI | Not started |
+| 1     | Foundation: domain schema, adapter interface, mock provider, search, UI | In progress |
 | 2     | First real source (authorized feed/API or ToS-permitting source)        | Not started |
 | 3     | Tracking, price history, monitoring worker, dashboard (no auth)         | Not started |
 | 4     | Multi-provider, duplicate detection, provider health                    | Not started |
