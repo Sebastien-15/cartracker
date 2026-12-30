@@ -4,44 +4,50 @@
 
 Run from the repository root:
 
-| Command                    | What it does                                                                                                     |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `pnpm test`                | Builds TypeScript projects (`tsc -b`) then runs `vitest run` in every workspace package that has tests           |
-| `pnpm --filter <pkg> test` | Runs one package's tests (build shared packages first with `pnpm build:ts`)                                      |
-| `pnpm typecheck`           | `tsc -b` for all library/app projects, type-checks tests with `tsconfig.tests.json`, and type-checks the web app |
-| `pnpm format:check`        | Biome formatting check                                                                                           |
-| `pnpm lint`                | Biome lint                                                                                                       |
-| `pnpm check`               | Biome lint + format check                                                                                        |
-| `pnpm build`               | Builds all TypeScript projects and the Vite web app                                                              |
+| Command                              | What it does                                                                                                     |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`                          | Builds TypeScript projects (`tsc -b`) then runs `vitest run` in every workspace package that has tests           |
+| `pnpm --filter <pkg> test`           | Runs one package's tests (build shared packages first with `pnpm build:ts`)                                      |
+| `pnpm --filter @cartracker/web test` | Runs the web component/unit tests with Vitest + jsdom + Testing Library (build shared packages first)            |
+| `pnpm typecheck`                     | `tsc -b` for all library/app projects, type-checks tests with `tsconfig.tests.json`, and type-checks the web app |
+| `pnpm format:check`                  | Biome formatting check                                                                                           |
+| `pnpm lint`                          | Biome lint                                                                                                       |
+| `pnpm check`                         | Biome lint + format check                                                                                        |
+| `pnpm build`                         | Builds all TypeScript projects and the Vite web app                                                              |
 
 CI runs all of these in `.github/workflows/ci.yml`.
 
 ## Test Layout
 
-- Tests live in each package's `test/` directory and are named `*.test.ts`.
+- Tests live in each package's `test/` directory and are named `*.test.ts` (web component
+  tests are `*.test.tsx`).
 - Tests are excluded from emitted build output but type-checked through
-  `tsconfig.tests.json`.
+  `tsconfig.tests.json` (which includes web test files and JSX/DOM types).
 - Cross-package imports in tests resolve to built `dist/` output of workspace packages,
   which is why `pnpm test` runs `tsc -b` first.
+- Web tests use Vitest with the jsdom environment, `@testing-library/react`, and
+  `@testing-library/user-event`. All HTTP calls are mocked via `fetch`; no test makes a
+  live network request.
 
 ## Current Coverage (Phase 1 in progress)
 
-| Package                     | Test files                                                                                                                                                | What they verify                                                                                                                                                                                                   |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@cartracker/domain`        | `test/index.test.ts`, `listing.test.ts`, `search.test.ts`, `provider-adapter.test.ts`                                                                     | Schema version, normalized listing/vehicle validation, search filters/sort, provider adapter contract and error taxonomy                                                                                           |
-| `@cartracker/core`          | `test/index.test.ts`, `geo.test.ts`, `registry.test.ts`, `search.test.ts`, `providers.test.ts`                                                            | ZIP dataset resolution, Haversine distance, provider registry enable/disable, filters, sorting, pagination, concurrency/timeouts, partial results, radius, sanitized logs, mock integration, detail/status lookups |
-| `@cartracker/db`            | `test/index.test.ts`, `schema.test.ts`, `listings.test.ts`, `monitoring.test.ts`, `providers-vehicles.test.ts`, `tracking-notifications-settings.test.ts` | In-memory SQLite, migrations, schema constraints, repositories, monitoring/change-event idempotency, tracking/notifications/settings                                                                               |
-| `@cartracker/provider-mock` | `test/index.test.ts`, `adapter.test.ts`                                                                                                                   | Synthetic fixtures, filters/pagination/detail/status, no VINs, normalization and failure modes                                                                                                                     |
-| `@cartracker/server`        | `test/server.test.ts`, `api.test.ts`, `config.test.ts`                                                                                                    | Health, search/detail/providers endpoints via Fastify inject, validation errors, radius/sort/pagination, partial provider failure isolation, sanitized errors/logs, env config validation                          |
+| Package                     | Test files                                                                                                                                                | What they verify                                                                                                                                                                                                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@cartracker/domain`        | `test/index.test.ts`, `listing.test.ts`, `search.test.ts`, `provider-adapter.test.ts`                                                                     | Schema version, normalized listing/vehicle validation, search filters/sort, provider adapter contract and error taxonomy                                                                                                                                                                |
+| `@cartracker/core`          | `test/index.test.ts`, `geo.test.ts`, `registry.test.ts`, `search.test.ts`, `providers.test.ts`                                                            | ZIP dataset resolution, Haversine distance, provider registry enable/disable, filters, sorting, pagination, concurrency/timeouts, partial results, radius, sanitized logs, mock integration, detail/status lookups                                                                      |
+| `@cartracker/db`            | `test/index.test.ts`, `schema.test.ts`, `listings.test.ts`, `monitoring.test.ts`, `providers-vehicles.test.ts`, `tracking-notifications-settings.test.ts` | In-memory SQLite, migrations, schema constraints, repositories, monitoring/change-event idempotency, tracking/notifications/settings                                                                                                                                                    |
+| `@cartracker/provider-mock` | `test/index.test.ts`, `adapter.test.ts`                                                                                                                   | Synthetic fixtures, filters/pagination/detail/status, no VINs, normalization and failure modes                                                                                                                                                                                          |
+| `@cartracker/server`        | `test/server.test.ts`, `api.test.ts`, `config.test.ts`                                                                                                    | Health, search/detail/providers endpoints via Fastify inject, validation errors, radius/sort/pagination, partial provider failure isolation, sanitized errors/logs, env config validation                                                                                               |
+| `@cartracker/web`           | `test/App.test.tsx`, `client.test.ts`, `filters.test.ts`, `format.test.ts`                                                                                | Results rendering, combined filters/chips/removal, reset all, all sort options, grid/list toggle, pagination, source badge and safe links, missing-value formatting, partial-failure warning, API error/retry/validation states, typed API client serialization/errors, filter builders |
 
-The web app has no unit tests yet; it is type-checked and built. End-to-end tests are
-planned once there are user workflows to test.
+End-to-end tests are planned once there are more user workflows to test.
 
 ## Strategy by Phase
 
 - **Phase 1:** domain schema/validation, filter logic, sorting, pagination, radius/distance
   math with US coordinates, mock provider normalization, search coordinator concurrency
-  and partial-failure behavior, database repositories, API endpoint integration tests.
+  and partial-failure behavior, database repositories, API endpoint integration tests,
+  and web search UI component tests with mocked fetch/API responses.
 - **Phase 2:** adapter contract tests with mocked HTTP responses; failure modes — timeout,
   rate limit (429), auth failure (401/403), malformed payload, missing fields, provider
   5xx; verify VINs are stripped from normalized output and logs.

@@ -8,7 +8,16 @@
     "declarationMap": false,
     "sourceMap": false,
     "rootDir": ".",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["packages/*/test/**/*.ts", "packages/providers/*/test/**/*.ts", "apps/*/test/**/*.ts"]
+  "include": [
+    "packages/*/test/**/*.ts",
+    "packages/providers/*/test/**/*.ts",
+    "apps/*/test/**/*.ts",
+    "apps/*/test/**/*.tsx",
+    "apps/web/src/vite-env.d.ts"
+  ]
 }
