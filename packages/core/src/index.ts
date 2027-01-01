@@ -1,3 +1,4 @@
+export * from "./comparison.js";
 export * from "./geo.js";
 export * from "./monitoring.js";
 export * from "./provider-lookup.js";

@@ -1,10 +1,12 @@
 import type {
   BodyStyle,
+  ComparisonFormat,
   Condition,
   Drivetrain,
   FuelType,
   SearchListingResponse,
   SearchSort,
+  TrackingStatus,
   Transmission,
   UsLocation,
 } from "@cartracker/domain";
@@ -145,6 +147,81 @@ export function formatDate(isoDate: string | null | undefined): string {
     timeZone: "UTC",
   }).format(date);
 }
+
+export function formatDateTime(isoDate: string | null | undefined): string {
+  if (!isoDate) return NOT_SPECIFIED;
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return NOT_SPECIFIED;
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+export function formatChangeType(changeType: string): string {
+  const words = changeType.split(/[_-]+/).filter((word) => word.length > 0);
+  if (words.length === 0) return changeType;
+  const label = words.join(" ");
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+}
+
+const STORED_LISTING_STATUS_LABELS: Record<string, string> = {
+  active: "Active",
+  unavailable: "Unavailable",
+  sold: "Sold",
+  removed: "Removed",
+};
+
+const COMPARISON_STATUS_LABELS: Record<string, string> = {
+  ...CONDITION_LABELS,
+  ...TRANSMISSION_LABELS,
+  ...DRIVETRAIN_LABELS,
+  ...FUEL_TYPE_LABELS,
+  ...BODY_STYLE_LABELS,
+  ...STORED_LISTING_STATUS_LABELS,
+  Interested: "Interested",
+  "Contacted seller": "Contacted seller",
+  "Scheduled test drive": "Scheduled test drive",
+  "Test driven": "Test driven",
+  "Under consideration": "Under consideration",
+  Purchased: "Purchased",
+  Rejected: "Rejected",
+};
+
+export function formatStoredListingStatus(status: string | null): string {
+  if (status === null) return NOT_SPECIFIED;
+  return STORED_LISTING_STATUS_LABELS[status] ?? formatChangeType(status);
+}
+
+export function formatComparisonValue(
+  format: ComparisonFormat,
+  value: string | number | null,
+): string {
+  if (value === null) return NOT_SPECIFIED;
+  switch (format) {
+    case "price":
+      return formatPrice(typeof value === "number" ? value : null);
+    case "mileage":
+      return formatMileage(typeof value === "number" ? value : null);
+    case "year":
+      return typeof value === "number" ? String(value) : NOT_SPECIFIED;
+    case "status":
+      return COMPARISON_STATUS_LABELS[String(value)] ?? formatChangeType(String(value));
+    case "text":
+      return typeof value === "string" ? displayText(value) : String(value);
+  }
+}
+
+export const TRACKING_STATUS_LABELS: Record<TrackingStatus, TrackingStatus> = {
+  Interested: "Interested",
+  "Contacted seller": "Contacted seller",
+  "Scheduled test drive": "Scheduled test drive",
+  "Test driven": "Test driven",
+  "Under consideration": "Under consideration",
+  Purchased: "Purchased",
+  Rejected: "Rejected",
+};
 
 export interface VehicleTitleFields {
   year: number | null;

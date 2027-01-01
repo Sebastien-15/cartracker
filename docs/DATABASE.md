@@ -19,9 +19,10 @@
   directory. Already-applied migrations are recorded in `__drizzle_migrations`, so
   re-running is safe.
 - **Database path:** `DATABASE_PATH` (default `./data/cartracker.db`, resolved from
-  the repository root by the migration CLI and worker) is documented in `.env.example`.
-  The monitoring worker opens the database on startup (`apps/worker`); the API server
-  does not open it yet and remains stateless.
+  the repository root by the migration CLI) is documented in `.env.example`. Both the
+  API server (`apps/server`) and monitoring worker (`apps/worker`) open the database on
+  startup and apply pending migrations, so tracking, recently viewed listings,
+  dashboards, and monitoring share one local SQLite file.
 - **Local-only:** There are no `users`, `sessions`, `accounts`, passwords, or
   per-user ownership columns (lead decision ADR-002).
 
@@ -38,10 +39,11 @@
 
 Fresh databases are brought to the current schema by `openDatabase` or
 `migrateDatabase`. Migrations are deterministic SQL files (`0000_initial_schema.sql`,
-`0001_listing_last_check_outcome.sql`, and later) applied in journal order. To change the schema: edit `src/schema.ts`, generate a
-new migration, inspect the generated SQL, run `db:check` and the test suite, then
-commit the schema, migration SQL, and `drizzle/meta/` snapshot together. Do not edit
-migrations that have already been applied to a persistent database; add a new one.
+`0001_listing_last_check_outcome.sql`, `0002_recently_viewed_listings.sql`, and later)
+applied in journal order. To change the schema: edit `src/schema.ts`, generate a new
+migration, inspect the generated SQL, run `db:check` and the test suite, then commit the
+schema, migration SQL, and `drizzle/meta/` snapshot together. Do not edit migrations
+that have already been applied to a persistent database; add a new one.
 
 ## Data Rules
 
@@ -183,6 +185,16 @@ location live here; physical attributes live on `vehicles`.
 | `created_at` | TEXT    | no   | UTC ISO timestamp, default now.                                                                                                                       |
 | `updated_at` | TEXT    | no   | UTC ISO timestamp, default now.                                                                                                                       |
 
+### `recently_viewed_listings`
+
+Tracks the local user's most recently viewed provider listings. One row per listing.
+
+| Column       | Type    | Null | Notes                                                                                        |
+| ------------ | ------- | ---- | -------------------------------------------------------------------------------------------- |
+| `id`         | INTEGER | no   | Primary key, autoincrement.                                                                  |
+| `listing_id` | INTEGER | no   | FK → `listings.id`, `ON DELETE CASCADE`, `ON UPDATE CASCADE`; unique so one row per listing. |
+| `viewed_at`  | TEXT    | no   | UTC ISO timestamp of the most recent view; updated in place when a listing is viewed again.  |
+
 ### `saved_searches`
 
 | Column       | Type      | Null | Notes                              |
@@ -229,6 +241,7 @@ Single-row local preferences (no user ownership).
 | `vehicles` → `listings`                   | 1–many            | Restrict (preserve listings and attribution).                           |
 | `listings` → `listing_price_history`      | 1–many            | Cascade.                                                                |
 | `listings` → `listing_change_events`      | 1–many            | Cascade.                                                                |
+| `listings` → `recently_viewed_listings`   | 1–1 (optional)    | Cascade.                                                                |
 | `vehicles` → `tracked_vehicles`           | 1–many            | Cascade.                                                                |
 | `listings` → `tracked_vehicles`           | 1–many (optional) | Set `listing_id` to `NULL`; the tracked vehicle remains.                |
 | `listings` → `notifications`              | 1–many (optional) | Set `listing_id` to `NULL`.                                             |
@@ -265,6 +278,8 @@ Monitoring and dashboard indexes:
   `listing_change_events_idempotency_key_unique` (unique `idempotency_key`)
 - `tracked_vehicles_vehicle_id_idx`, `tracked_vehicles_listing_id_idx`,
   `tracked_vehicles_status_idx`, `tracked_vehicles_created_at_idx`
+- `recently_viewed_listings_listing_id_unique` (unique `listing_id`),
+  `recently_viewed_listings_viewed_at_idx` (`viewed_at`)
 - `notifications_read_created_idx` (`read_at`, `created_at`),
   `notifications_created_at_idx`, `notifications_delivery_state_idx`,
   `notifications_listing_id_idx`, `notifications_change_event_id_idx`,
@@ -281,9 +296,10 @@ only.
 | `providers`       | `upsert`, `getById`, `list({ enabled? })`, `setEnabled`, `setStatus`                                                        |
 | `vehicles`        | `create`, `getById`, `list(filters)`, `update`, `remove`                                                                    |
 | `listings`        | `upsert`, `getById`, `getByProviderListingId`, `getWithRelations`, `listByVehicleId`, `search(filters)`, `update`, `remove` |
+| `recentlyViewed`  | `record`, `getByListingId`, `list(limit?)`                                                                                  |
 | `priceHistory`    | `append`, `getByIdempotencyKey`, `listByListingId`                                                                          |
-| `changeEvents`    | `insertIfNew`, `getByIdempotencyKey`, `listByListingId`                                                                     |
-| `trackedVehicles` | `add`, `getById`, `list`, `listByVehicleId`, `update`, `remove`                                                             |
+| `changeEvents`    | `insertIfNew`, `getByIdempotencyKey`, `listByListingId`, `listRecent(options?)`                                             |
+| `trackedVehicles` | `add`, `getById`, `list`, `listByVehicleId`, `listByListingId`, `update`, `remove`                                          |
 | `savedSearches`   | `create`, `getById`, `list`, `update`, `remove`                                                                             |
 | `notifications`   | `create`, `getById`, `list(options)`, `markRead`, `setReadAt`, `updateDeliveryState`, `remove`                              |
 | `settings`        | `get`, `save` (upserts row `id = 1`)                                                                                        |

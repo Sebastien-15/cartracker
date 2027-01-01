@@ -15,6 +15,13 @@
       "when": 1798637455068,
       "tag": "0001_listing_last_check_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798638113644,
+      "tag": "0002_recently_viewed_listings",
+      "breakpoints": true
     }
   ]
 }

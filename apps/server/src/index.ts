@@ -10,7 +10,10 @@ try {
   process.exit(1);
 }
 
-const server = buildServer({ mockProviderEnabled: config.mockProviderEnabled });
+const server = buildServer({
+  mockProviderEnabled: config.mockProviderEnabled,
+  databasePath: config.databasePath,
+});
 
 try {
   await server.listen({ host: config.host, port: config.port });

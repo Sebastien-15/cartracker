@@ -54,6 +54,8 @@ describe("tracked vehicles repository", () => {
       expect(repos.trackedVehicles.list()).toHaveLength(1);
       expect(repos.trackedVehicles.listByVehicleId(vehicle.id)).toHaveLength(1);
       expect(repos.trackedVehicles.listByVehicleId(9999)).toEqual([]);
+      expect(repos.trackedVehicles.listByListingId(listing.id)).toHaveLength(1);
+      expect(repos.trackedVehicles.listByListingId(9999)).toEqual([]);
 
       expect(repos.trackedVehicles.remove(added.id)).toBe(true);
       expect(repos.trackedVehicles.remove(added.id)).toBe(false);
@@ -276,6 +278,49 @@ describe("settings repository", () => {
       expect(repos.settings.get()).toEqual(updated);
       const count = repos.settings.get();
       expect(count?.id).toBe(1);
+    });
+  });
+});
+
+describe("recently viewed repository", () => {
+  it("records one row per listing, bumps viewed_at, and lists most recent first", () => {
+    withTestDatabase(({ repos }) => {
+      const first = createBasicListing(repos);
+      const secondVehicle = repos.vehicles.create({ make: "Honda", model: "Civic" });
+      const second = repos.listings.upsert({
+        providerId: first.provider.id,
+        providerListingId: "listing-2",
+        vehicleId: secondVehicle.id,
+      });
+
+      const viewed = repos.recentlyViewed.record({
+        listingId: first.listing.id,
+        viewedAt: "2026-01-01T00:00:00.000Z",
+      });
+      expect(viewed).toMatchObject({
+        listingId: first.listing.id,
+        viewedAt: "2026-01-01T00:00:00.000Z",
+      });
+      expect(repos.recentlyViewed.getByListingId(first.listing.id)).toEqual(viewed);
+
+      repos.recentlyViewed.record({
+        listingId: second.id,
+        viewedAt: "2026-01-02T00:00:00.000Z",
+      });
+      const bumped = repos.recentlyViewed.record({
+        listingId: first.listing.id,
+        viewedAt: "2026-01-03T00:00:00.000Z",
+      });
+      expect(bumped.id).toBe(viewed.id);
+      expect(bumped.viewedAt).toBe("2026-01-03T00:00:00.000Z");
+
+      expect(repos.recentlyViewed.list().map((row) => row.listingId)).toEqual([
+        first.listing.id,
+        second.id,
+      ]);
+      expect(repos.recentlyViewed.list(1).map((row) => row.listingId)).toEqual([first.listing.id]);
+      expect(repos.recentlyViewed.getByListingId(9999)).toBeUndefined();
+      expect(() => repos.recentlyViewed.record({ listingId: 9999 })).toThrow();
     });
   });
 });

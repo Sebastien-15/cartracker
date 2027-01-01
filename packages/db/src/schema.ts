@@ -150,6 +150,21 @@ export const listings = sqliteTable(
   ],
 );
 
+export const recentlyViewedListings = sqliteTable(
+  "recently_viewed_listings",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    listingId: integer("listing_id")
+      .notNull()
+      .references(() => listings.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    viewedAt: text("viewed_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("recently_viewed_listings_listing_id_unique").on(table.listingId),
+    index("recently_viewed_listings_viewed_at_idx").on(table.viewedAt),
+  ],
+);
+
 export const listingPriceHistory = sqliteTable(
   "listing_price_history",
   {
@@ -281,6 +296,7 @@ export const schema = {
   providers,
   vehicles,
   listings,
+  recentlyViewedListings,
   listingPriceHistory,
   listingChangeEvents,
   trackedVehicles,
@@ -294,6 +310,7 @@ export type CarTrackerDatabase = BetterSQLite3Database<typeof schema>;
 export type ProviderRow = typeof providers.$inferSelect;
 export type VehicleRow = typeof vehicles.$inferSelect;
 export type ListingRow = typeof listings.$inferSelect;
+export type RecentlyViewedListingRow = typeof recentlyViewedListings.$inferSelect;
 export type ListingPriceHistoryRow = typeof listingPriceHistory.$inferSelect;
 export type ListingChangeEventRow = typeof listingChangeEvents.$inferSelect;
 export type TrackedVehicleRow = typeof trackedVehicles.$inferSelect;
