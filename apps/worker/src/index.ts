@@ -1,14 +1,18 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { createResendEmailSender, runEmailDeliveryJob } from "./email-delivery.js";
 import { runRefreshJob } from "./refresh.js";
+import { runSavedSearchJob } from "./saved-searches.js";
 import { createRepositories, openDatabase } from "@cartracker/db";
 import { MockProviderAdapter } from "@cartracker/provider-mock";
 import type { ProviderAdapter } from "@cartracker/domain";
 import {
   ConfigError,
   WORKER_USAGE,
+  loadEmailDeliveryConfig,
   loadWorkerConfig,
   parseWorkerCliArgs,
+  type EmailDeliveryConfig,
   type WorkerConfig,
 } from "./config.js";
 import { defaultWorkerLogger } from "./logger.js";
@@ -33,8 +37,10 @@ async function main(): Promise<void> {
   }
 
   let config: WorkerConfig;
+  let emailConfig: EmailDeliveryConfig;
   try {
     config = loadWorkerConfig(process.env);
+    emailConfig = loadEmailDeliveryConfig(process.env);
   } catch (error: unknown) {
     process.stderr.write(`Invalid worker configuration: ${errorMessage(error)}\n`);
     process.exitCode = 1;
@@ -44,6 +50,13 @@ async function main(): Promise<void> {
   const connection = openDatabase(config.databasePath);
   const repos = createRepositories(connection.db);
   const adapters: ProviderAdapter[] = config.mockProviderEnabled ? [new MockProviderAdapter()] : [];
+  const emailSender =
+    emailConfig.resendApiKey !== null && emailConfig.emailFrom !== null
+      ? createResendEmailSender({
+          apiKey: emailConfig.resendApiKey,
+          from: emailConfig.emailFrom,
+        })
+      : null;
   const runOnce = async (): Promise<void> => {
     await runRefreshJob({
       repos,
@@ -56,6 +69,33 @@ async function main(): Promise<void> {
       retryBaseDelayMs: config.retryBaseDelayMs,
       retryMaxDelayMs: config.retryMaxDelayMs,
     });
+    try {
+      await runSavedSearchJob({
+        repos,
+        adapters,
+        logger: defaultWorkerLogger,
+        providerTimeoutMs: config.providerTimeoutMs,
+        maxConcurrency: config.providerConcurrency,
+      });
+    } catch (error: unknown) {
+      defaultWorkerLogger.warn("Saved search check failed", {
+        errorName: error instanceof Error ? error.name : "Error",
+        errorMessage: errorMessage(error),
+      });
+    }
+    try {
+      await runEmailDeliveryJob({
+        repos,
+        sender: emailSender,
+        logger: defaultWorkerLogger,
+        maxAttempts: emailConfig.maxAttempts,
+      });
+    } catch (error: unknown) {
+      defaultWorkerLogger.warn("Email delivery cycle failed", {
+        errorName: error instanceof Error ? error.name : "Error",
+        errorMessage: errorMessage(error),
+      });
+    }
   };
 
   try {

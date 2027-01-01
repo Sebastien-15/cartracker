@@ -9,12 +9,15 @@ import {
   fetchProviderListing,
   isFailureRefreshOutcome,
   outcomeForProviderErrorCode,
+  parseStoredNotificationPreferences,
+  planChangeEventNotifications,
   planExplicitUnavailableRefresh,
   planFoundListingRefresh,
   retryDelayForError,
   sanitizeProviderMessage,
+  vehicleLabelFromParts,
 } from "@cartracker/core";
-import type { Repositories } from "@cartracker/db";
+import type { ListingChangeEventRow, Repositories } from "@cartracker/db";
 import type { ProviderAdapter } from "@cartracker/domain";
 import type { WorkerLogger } from "./logger.js";
 
@@ -49,6 +52,7 @@ export interface ListingRefreshResult {
   checkedAt: string;
   changeTypes: string[];
   eventsCreated: number;
+  notificationsCreated: number;
   priceObservationRecorded: boolean;
 }
 
@@ -205,11 +209,16 @@ function applyPlan(
   vehicleId: number,
   plan: RefreshPlan,
   checkedAt: string,
-): { eventsCreated: number; priceObservationRecorded: boolean } {
+): {
+  eventsCreated: number;
+  priceObservationRecorded: boolean;
+  changeEvents: ListingChangeEventRow[];
+} {
   // Insert idempotent history/events before mutating the current snapshot. If a
   // process crashes between these writes, a retry sees the same previous-version
   // keys and does not duplicate events/history.
   let eventsCreated = 0;
+  const changeEvents: ListingChangeEventRow[] = [];
   for (const event of plan.events) {
     const inserted = repos.changeEvents.insertIfNew({
       listingId,
@@ -220,6 +229,7 @@ function applyPlan(
       idempotencyKey: event.idempotencyKey,
     });
     if (inserted.inserted) eventsCreated += 1;
+    changeEvents.push(inserted.event);
   }
 
   let priceObservationRecorded = false;
@@ -244,7 +254,60 @@ function applyPlan(
       updatedAt: checkedAt,
     });
   }
-  return { eventsCreated, priceObservationRecorded };
+  return { eventsCreated, priceObservationRecorded, changeEvents };
+}
+
+function createChangeEventNotifications(options: {
+  repos: Repositories;
+  changeEvents: readonly ListingChangeEventRow[];
+  target: RefreshTarget;
+  checkedAt: string;
+}): number {
+  const preferences = parseStoredNotificationPreferences(
+    options.repos.settings.get()?.preferences ?? null,
+  );
+  const vehicleLabel = vehicleLabelFromParts({
+    year: options.target.snapshot.vehicle.year,
+    make: options.target.snapshot.vehicle.make,
+    model: options.target.snapshot.vehicle.model,
+    trim: options.target.snapshot.vehicle.trim,
+  });
+  let created = 0;
+  for (const event of options.changeEvents) {
+    const planned = planChangeEventNotifications({
+      event: {
+        id: event.id,
+        listingId: event.listingId,
+        changeType: event.changeType,
+        oldValue: event.oldValue,
+        newValue: event.newValue,
+      },
+      listing: {
+        providerId: options.target.providerId,
+        providerListingId: options.target.providerListingId,
+      },
+      vehicleLabel,
+      preferences,
+      now: options.checkedAt,
+    });
+    for (const notification of planned) {
+      const result = options.repos.notifications.createIfNew({
+        type: notification.type,
+        channel: notification.channel,
+        payload: notification.payload,
+        listingId: notification.listingId,
+        changeEventId: notification.changeEventId,
+        savedSearchId: notification.savedSearchId,
+        deliveryState: notification.deliveryState,
+        deliveredAt: notification.deliveredAt,
+        idempotencyKey: notification.idempotencyKey,
+        createdAt: options.checkedAt,
+        updatedAt: options.checkedAt,
+      });
+      if (result.inserted) created += 1;
+    }
+  }
+  return created;
 }
 
 /**
@@ -414,6 +477,7 @@ export async function runRefreshJob(options: RefreshJobOptions): Promise<Refresh
       let message: string | null = null;
       let changeTypes: string[] = [];
       let eventsCreated = 0;
+      let notificationsCreated = 0;
       let priceObservationRecorded = false;
 
       if (finalLookup.outcome === "error") {
@@ -447,6 +511,12 @@ export async function runRefreshJob(options: RefreshJobOptions): Promise<Refresh
         changeTypes = plan.events.map((event) => event.changeType);
         eventsCreated = applied.eventsCreated;
         priceObservationRecorded = applied.priceObservationRecorded;
+        notificationsCreated = createChangeEventNotifications({
+          repos,
+          changeEvents: applied.changeEvents,
+          target,
+          checkedAt,
+        });
       }
 
       const result: ListingRefreshResult = {
@@ -462,6 +532,7 @@ export async function runRefreshJob(options: RefreshJobOptions): Promise<Refresh
         checkedAt,
         changeTypes,
         eventsCreated,
+        notificationsCreated,
         priceObservationRecorded,
       };
       providerResults.push(result);
@@ -487,6 +558,7 @@ export async function runRefreshJob(options: RefreshJobOptions): Promise<Refresh
           outcome,
           changeTypes,
           eventsCreated,
+          notificationsCreated,
           attempts,
           durationMs,
         });

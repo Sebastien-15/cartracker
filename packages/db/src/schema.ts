@@ -150,6 +150,21 @@ export const listings = sqliteTable(
   ],
 );
 
+export const recentlyViewedListings = sqliteTable(
+  "recently_viewed_listings",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    listingId: integer("listing_id")
+      .notNull()
+      .references(() => listings.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    viewedAt: text("viewed_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("recently_viewed_listings_listing_id_unique").on(table.listingId),
+    index("recently_viewed_listings_viewed_at_idx").on(table.viewedAt),
+  ],
+);
+
 export const listingPriceHistory = sqliteTable(
   "listing_price_history",
   {
@@ -248,10 +263,14 @@ export const notifications = sqliteTable(
       .notNull()
       .default("pending"),
     deliveredAt: text("delivered_at"),
+    idempotencyKey: text("idempotency_key"),
+    deliveryAttempts: integer("delivery_attempts").notNull().default(0),
+    lastDeliveryError: text("last_delivery_error"),
     createdAt: timestampColumn("created_at"),
     updatedAt: timestampColumn("updated_at"),
   },
   (table) => [
+    uniqueIndex("notifications_idempotency_key_unique").on(table.idempotencyKey),
     index("notifications_read_created_idx").on(table.readAt, table.createdAt),
     index("notifications_created_at_idx").on(table.createdAt),
     index("notifications_delivery_state_idx").on(table.deliveryState),
@@ -281,6 +300,7 @@ export const schema = {
   providers,
   vehicles,
   listings,
+  recentlyViewedListings,
   listingPriceHistory,
   listingChangeEvents,
   trackedVehicles,
@@ -294,6 +314,7 @@ export type CarTrackerDatabase = BetterSQLite3Database<typeof schema>;
 export type ProviderRow = typeof providers.$inferSelect;
 export type VehicleRow = typeof vehicles.$inferSelect;
 export type ListingRow = typeof listings.$inferSelect;
+export type RecentlyViewedListingRow = typeof recentlyViewedListings.$inferSelect;
 export type ListingPriceHistoryRow = typeof listingPriceHistory.$inferSelect;
 export type ListingChangeEventRow = typeof listingChangeEvents.$inferSelect;
 export type TrackedVehicleRow = typeof trackedVehicles.$inferSelect;

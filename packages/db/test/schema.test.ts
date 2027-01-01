@@ -11,6 +11,7 @@ const EXPECTED_TABLES = [
   "listings",
   "notifications",
   "providers",
+  "recently_viewed_listings",
   "saved_searches",
   "settings",
   "tracked_vehicles",

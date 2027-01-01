@@ -1,4 +1,4 @@
-import type { SearchResponse } from "@cartracker/domain";
+import type { SearchListingResponse, SearchResponse } from "@cartracker/domain";
 import { formatProviderName } from "../search/format.ts";
 import { ListingCard } from "./ListingCard.tsx";
 import type { ViewMode } from "./ResultsToolbar.tsx";
@@ -8,15 +8,37 @@ export type SearchLoadState =
   | { status: "success" }
   | { status: "error"; message: string; details: readonly string[] };
 
+export function listingKey(listing: { providerId: string; providerListingId: string }): string {
+  return `${listing.providerId}:${listing.providerListingId}`;
+}
+
 export interface ResultsViewProps {
   loadState: SearchLoadState;
   results: SearchResponse | null;
   view: ViewMode;
+  trackedKeys?: ReadonlySet<string>;
+  savingKeys?: ReadonlySet<string>;
+  detailLoadingKey?: string | null;
+  saveErrors?: Readonly<Record<string, string>>;
   onPageChange: (page: number) => void;
   onRetry: () => void;
+  onSaveListing?: ((listing: SearchListingResponse) => void) | undefined;
+  onOpenDetails?: ((listing: SearchListingResponse) => void) | undefined;
 }
 
-export function ResultsView({ loadState, results, view, onPageChange, onRetry }: ResultsViewProps) {
+export function ResultsView({
+  loadState,
+  results,
+  view,
+  trackedKeys,
+  savingKeys,
+  detailLoadingKey = null,
+  saveErrors,
+  onPageChange,
+  onRetry,
+  onSaveListing,
+  onOpenDetails,
+}: ResultsViewProps) {
   if (loadState.status === "loading") {
     return (
       <section className="results-panel" aria-busy="true">
@@ -98,13 +120,22 @@ export function ResultsView({ loadState, results, view, onPageChange, onRetry }:
             data-view={view}
             data-testid="results-container"
           >
-            {results.listings.map((listing) => (
-              <ListingCard
-                key={`${listing.providerId}:${listing.providerListingId}`}
-                listing={listing}
-                layout={view}
-              />
-            ))}
+            {results.listings.map((listing) => {
+              const key = listingKey(listing);
+              return (
+                <ListingCard
+                  key={key}
+                  listing={listing}
+                  layout={view}
+                  saved={trackedKeys?.has(key) ?? false}
+                  saving={savingKeys?.has(key) ?? false}
+                  loadingDetails={detailLoadingKey === key}
+                  saveError={saveErrors?.[key] ?? null}
+                  onSave={onSaveListing ? () => onSaveListing(listing) : undefined}
+                  onOpenDetails={onOpenDetails ? () => onOpenDetails(listing) : undefined}
+                />
+              );
+            })}
           </div>
         </>
       )}

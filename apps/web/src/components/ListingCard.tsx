@@ -19,9 +19,24 @@ import type { ViewMode } from "./ResultsToolbar.tsx";
 export interface ListingCardProps {
   listing: SearchListingResponse;
   layout: ViewMode;
+  saved?: boolean;
+  saving?: boolean;
+  loadingDetails?: boolean;
+  saveError?: string | null;
+  onSave?: (() => void) | undefined;
+  onOpenDetails?: (() => void) | undefined;
 }
 
-export function ListingCard({ listing, layout }: ListingCardProps) {
+export function ListingCard({
+  listing,
+  layout,
+  saved = false,
+  saving = false,
+  loadingDetails = false,
+  saveError = null,
+  onSave,
+  onOpenDetails,
+}: ListingCardProps) {
   const title = formatVehicleTitle(listing);
   const sourceName = formatSourceBadge(listing);
   const imageUrl = listing.imageUrls[0];
@@ -113,15 +128,43 @@ export function ListingCard({ listing, layout }: ListingCardProps) {
           </div>
         </dl>
 
-        <a
-          className="listing-link"
-          href={listing.listingUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          View original listing
-          <span className="visually-hidden"> (opens in a new tab)</span>
-        </a>
+        {saveError && (
+          <p className="inline-error" role="alert">
+            {saveError}
+          </p>
+        )}
+
+        <div className="listing-actions">
+          <a
+            className="listing-link"
+            href={listing.listingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View original listing
+            <span className="visually-hidden"> (opens in a new tab)</span>
+          </a>
+          {onOpenDetails && (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={loadingDetails}
+              onClick={onOpenDetails}
+            >
+              {loadingDetails ? "Loading details…" : "View details"}
+            </button>
+          )}
+          {onSave && (
+            <button
+              type="button"
+              className={saved ? "secondary-button" : "primary-button"}
+              disabled={saved || saving}
+              onClick={onSave}
+            >
+              {saved ? "Saved to tracking" : saving ? "Saving…" : "Save to tracking"}
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );

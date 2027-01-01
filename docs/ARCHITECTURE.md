@@ -3,7 +3,7 @@
 This document separates **what exists today** from **planned architecture**. Do not treat
 planned sections as implemented.
 
-## 1. Current State (Phase 1 in progress)
+## 1. Current State (Phase 5 notifications/saved searches/preferences implemented)
 
 CarTracker is a pnpm workspace monorepo written in TypeScript (ESM, `NodeNext`). It runs
 locally on `127.0.0.1` with no authentication and no deployment.
@@ -11,18 +11,24 @@ locally on `127.0.0.1` with no authentication and no deployment.
 ```
 ┌──────────────────────┐      HTTP      ┌──────────────────────┐
 │ apps/web (React+Vite)│ ─────────────▶ │ apps/server (Fastify)│
-│ search UI           │                │ /health, /api/search,│
-│                      │                │ /api/listings,       │
-│                      │                │ /api/providers       │
+│ search, tracking,   │                │ /health, /api/search,│
+│ compare, dashboard, │                │ /api/listings,       │
+│ notifications,      │                │ /api/providers,      │
+│ saved searches,     │                │ /api/tracked,        │
+│ preferences         │                │ /api/recently-viewed,│
+│                      │                │ /api/dashboard,      │
+│                      │                │ /api/notifications,  │
+│                      │                │ /api/saved-searches, │
+│                      │                │ /api/settings        │
 └──────────────────────┘                └──────────┬───────────┘
                                                    │ imports
                                   ┌────────────────┴────────────────┐
                                   ▼                                 ▼
                         packages/domain                  packages/core, packages/db
                         normalized listing/vehicle       search coordinator + filters/
-                        schemas, search filters/sort/    distance; SQLite schema,
-                        pagination, provider contract;   migrations, repositories
-                        DOMAIN_SCHEMA_VERSION
+                        schemas, tracking/compare/       distance/comparison; SQLite
+                        dashboard schemas, provider      schema, migrations,
+                        contract; DOMAIN_SCHEMA_VERSION  repositories
 
 apps/worker       Background monitoring process; refreshes tracked listings against
                   registered providers and records price history/change events.
@@ -33,10 +39,18 @@ packages/providers/mock   MockProviderAdapter implementing the domain provider c
 What actually works:
 
 - The Fastify server exposes `GET /health`, `GET /api/search`,
-  `GET /api/listings/:providerId/:providerListingId`, and `GET /api/providers`, with
-  Zod-validated query/params, structured error payloads, and per-provider failure
-  isolation. It composes the mock provider by default (`MOCK_PROVIDER_ENABLED`) and
-  `ProviderRegistry`/`SearchCoordinator`/`ProviderService` from core.
+  `GET /api/listings/:providerId/:providerListingId`, `GET /api/providers`, and the
+  Phase 3 tracking endpoints (`GET`/`POST /api/tracked`, `GET`/`PATCH`/`DELETE
+  /api/tracked/:id`, `GET /api/tracked/:id/history`, `GET /api/tracked/compare`,
+  `GET`/`POST /api/recently-viewed`, and `GET /api/dashboard`) plus Phase 5
+  notifications, saved searches, and settings endpoints
+  (`GET`/`PATCH /api/notifications`, `POST /api/notifications/mark-all-read`,
+  `GET`/`POST`/`DELETE /api/saved-searches`, `POST /api/saved-searches/check`,
+  `GET`/`PATCH /api/settings`) with Zod-validated bodies/queries/params, structured error
+  payloads, and per-provider failure isolation.
+  It composes the mock provider by default (`MOCK_PROVIDER_ENABLED`) and
+  `ProviderRegistry`/`SearchCoordinator`/`ProviderService` from core, and opens the
+  SQLite database at `DATABASE_PATH` on startup (`createTrackingService`).
 - `@cartracker/domain` defines Zod schemas and inferred types for the normalized
   listing/vehicle records (no VIN), search filters/query, sort/pagination, tolerant
   provider enums, the separate transient-only VIN type, `providerIdSchema`, and
@@ -48,10 +62,15 @@ What actually works:
   and `isProviderError`. `@cartracker/provider-mock` implements it with deterministic
   synthetic fixtures (search filtering/pagination, detail lookup, status, normalization,
   and simulated failure modes).
+- `@cartracker/domain` also defines tracking, comparison, recently viewed, and dashboard
+  schemas (`packages/domain/src/tracking.ts`) and notification, saved-search, and
+  preference schemas (`packages/domain/src/notifications.ts`), with strict request
+  validation and no VIN fields anywhere.
 - `@cartracker/db` defines the Drizzle schema, SQL migrations, and repositories (see
   `docs/DATABASE.md`); `openDatabase(filename, options?)` opens SQLite with foreign keys,
   WAL for file databases, and a configurable `busy_timeout` (default 5000 ms) so the API
-  and worker can share the database file.
+  and worker can share the database file. Tracking persistence covers tracked vehicles
+  (notes/status), price history, change events, and deduplicated recently viewed listings.
 - `@cartracker/core` implements `ProviderRegistry`, `SearchCoordinator`, and
   `ProviderService`: concurrent, bounded provider fan-out with per-provider timeouts and
   partial results; filtering, deterministic sorting, pagination, and US radius search
@@ -74,10 +93,31 @@ What actually works:
   listing's availability status. The mock provider is enabled by default
   (`MOCK_PROVIDER_ENABLED`); other providers must be composed explicitly and use the
   shared adapter contract.
-- Web provides the Phase 1 React search interface: filters (including US radius),
-  sorting, pagination, grid/list view, safe source links, missing-value formatting, and
-  partial-provider failure warnings through the typed API client. Tracking/dashboard UI
-  is not implemented yet.
+- `@cartracker/core` also exports `buildComparisonRows`, producing aligned side-by-side
+  comparison rows with honest `null` values for missing data.
+- `@cartracker/core` implements Phase 5 notification mapping and orchestration
+  (`notifications.ts`): change-event → notification type mapping, preference filtering,
+  channel planning (in-app/email), idempotent change-event and saved-search notification
+  planners, saved-search criteria parsing and matching, and email outbox delivery with
+  retry/failure handling (`email-delivery.ts`). Notification rows are keyed by
+  idempotency (per change event or per saved search + listing + channel), and email
+  failures never delete or duplicate in-app notifications.
+- The worker's refresh job creates notifications for confirmed change events immediately
+  after persisting events; it also runs saved-search checks (persisting new matching
+  listings ensure-only without overwriting existing snapshots) and processes pending
+  email notifications through an injectable `EmailSender` (Resend HTTP API when
+  `RESEND_API_KEY` and `EMAIL_FROM` are configured). Failed provider checks produce no
+  notifications. Push notifications are reserved and not implemented.
+- Web provides the React search, tracking, comparison, dashboard, notification,
+  saved-search, and preference interface through the typed API client: filters
+  (including US radius), sorting, pagination, grid/list view, listing detail panel with
+  recent-view recording, save/remove tracking, notes and status editing, price/change
+  history, side-by-side comparison of two or more tracked vehicles, a dashboard (tracked
+  count, recently viewed, recently added listings, price reductions, availability
+  changes, saved searches, and notifications), a notifications view with read/unread and
+  mark-all-read controls, saved-search management with validated criteria and on-demand
+  matching checks, and notification preference controls, all with honest empty states.
+  Responsive layout supports desktop and mobile widths.
 
 Package dependency direction (enforced by convention and TypeScript project references):
 
@@ -175,9 +215,9 @@ Cross-session matching cannot use VIN because VINs are not stored.
 
 ### 2.6 Monitoring and Change Detection
 
-Core rules and the standalone worker are implemented (see §1). Remaining related work is
-notifications generation from change events (Phase 5) and any future provider-specific
-refresh capabilities.
+Core rules, the standalone worker, and Phase 5 notifications/saved-search checks are
+implemented (see §1). Remaining related work is any future provider-specific refresh
+capabilities.
 
 - Each check produces an explicit outcome: `unchanged`, `changed`,
   `explicitly_unavailable`, `fetch_error`, `rate_limited`, `auth_failure`,

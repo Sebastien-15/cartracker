@@ -19,9 +19,11 @@
   directory. Already-applied migrations are recorded in `__drizzle_migrations`, so
   re-running is safe.
 - **Database path:** `DATABASE_PATH` (default `./data/cartracker.db`, resolved from
-  the repository root by the migration CLI and worker) is documented in `.env.example`.
-  The monitoring worker opens the database on startup (`apps/worker`); the API server
-  does not open it yet and remains stateless.
+  the repository root by the migration CLI) is documented in `.env.example`. Both the
+  API server (`apps/server`) and monitoring worker (`apps/worker`) open the database on
+  startup and apply pending migrations, so tracking, recently viewed listings,
+  dashboards, monitoring, notifications, saved searches, and preferences share one local
+  SQLite file.
 - **Local-only:** There are no `users`, `sessions`, `accounts`, passwords, or
   per-user ownership columns (lead decision ADR-002).
 
@@ -38,10 +40,11 @@
 
 Fresh databases are brought to the current schema by `openDatabase` or
 `migrateDatabase`. Migrations are deterministic SQL files (`0000_initial_schema.sql`,
-`0001_listing_last_check_outcome.sql`, and later) applied in journal order. To change the schema: edit `src/schema.ts`, generate a
-new migration, inspect the generated SQL, run `db:check` and the test suite, then
-commit the schema, migration SQL, and `drizzle/meta/` snapshot together. Do not edit
-migrations that have already been applied to a persistent database; add a new one.
+`0001_listing_last_check_outcome.sql`, `0002_recently_viewed_listings.sql`,
+`0003_notifications_outbox.sql`, and later) applied in journal order. To change the schema: edit `src/schema.ts`, generate a new
+migration, inspect the generated SQL, run `db:check` and the test suite, then commit the
+schema, migration SQL, and `drizzle/meta/` snapshot together. Do not edit migrations
+that have already been applied to a persistent database; add a new one.
 
 ## Data Rules
 
@@ -79,7 +82,12 @@ These apply to every table and migration:
 9. **Timestamps and status defaults are applied by SQL defaults** where a value is
    always known on creation (`created_at`, `updated_at`, `first_observed_at`,
    `last_updated_at`, provider `enabled`, tracking `status`, notification
-   `channel`/`delivery_state`).
+   `channel`/`delivery_state`/`delivery_attempts`).
+10. **Notifications are idempotent and VIN-free.** `notifications.idempotency_key` is
+    optional and unique when present (SQLite allows multiple `NULL`s). Change-event
+    notifications use a key derived from event ID + channel; saved-search notifications
+    use saved search ID + listing ID + channel. Notification `payload` holds sanitized
+    display fields only, never raw provider payloads or VINs.
 
 ## Tables
 
@@ -183,6 +191,16 @@ location live here; physical attributes live on `vehicles`.
 | `created_at` | TEXT    | no   | UTC ISO timestamp, default now.                                                                                                                       |
 | `updated_at` | TEXT    | no   | UTC ISO timestamp, default now.                                                                                                                       |
 
+### `recently_viewed_listings`
+
+Tracks the local user's most recently viewed provider listings. One row per listing.
+
+| Column       | Type    | Null | Notes                                                                                        |
+| ------------ | ------- | ---- | -------------------------------------------------------------------------------------------- |
+| `id`         | INTEGER | no   | Primary key, autoincrement.                                                                  |
+| `listing_id` | INTEGER | no   | FK → `listings.id`, `ON DELETE CASCADE`, `ON UPDATE CASCADE`; unique so one row per listing. |
+| `viewed_at`  | TEXT    | no   | UTC ISO timestamp of the most recent view; updated in place when a listing is viewed again.  |
+
 ### `saved_searches`
 
 | Column       | Type      | Null | Notes                              |
@@ -195,20 +213,23 @@ location live here; physical attributes live on `vehicles`.
 
 ### `notifications`
 
-| Column            | Type      | Null | Notes                                                                                |
-| ----------------- | --------- | ---- | ------------------------------------------------------------------------------------ |
-| `id`              | INTEGER   | no   | Primary key, autoincrement.                                                          |
-| `type`            | TEXT      | no   | Notification type (e.g. `price_decreased`, `new_match`).                             |
-| `channel`         | TEXT      | no   | `in_app`, `email`, or `push`. Defaults to `in_app`.                                  |
-| `payload`         | TEXT JSON | yes  | Sanitized display payload; never a raw provider payload or VIN.                      |
-| `listing_id`      | INTEGER   | yes  | Optional FK → `listings.id`, `ON DELETE SET NULL`, `ON UPDATE CASCADE`.              |
-| `change_event_id` | INTEGER   | yes  | Optional FK → `listing_change_events.id`, `ON DELETE SET NULL`, `ON UPDATE CASCADE`. |
-| `saved_search_id` | INTEGER   | yes  | Optional FK → `saved_searches.id`, `ON DELETE SET NULL`, `ON UPDATE CASCADE`.        |
-| `read_at`         | TEXT      | yes  | `NULL` means unread; UTC ISO timestamp when read.                                    |
-| `delivery_state`  | TEXT      | no   | `pending`, `delivered`, `failed`, or `skipped`. Defaults to `pending`.               |
-| `delivered_at`    | TEXT      | yes  | UTC ISO timestamp when delivered, if applicable.                                     |
-| `created_at`      | TEXT      | no   | UTC ISO timestamp, default now.                                                      |
-| `updated_at`      | TEXT      | no   | UTC ISO timestamp, default now.                                                      |
+| Column                | Type      | Null | Notes                                                                                |
+| --------------------- | --------- | ---- | ------------------------------------------------------------------------------------ |
+| `id`                  | INTEGER   | no   | Primary key, autoincrement.                                                          |
+| `type`                | TEXT      | no   | Notification type (e.g. `price_decreased`, `new_match`).                             |
+| `channel`             | TEXT      | no   | `in_app`, `email`, or `push`. Defaults to `in_app`.                                  |
+| `payload`             | TEXT JSON | yes  | Sanitized display payload; never a raw provider payload or VIN.                      |
+| `listing_id`          | INTEGER   | yes  | Optional FK → `listings.id`, `ON DELETE SET NULL`, `ON UPDATE CASCADE`.              |
+| `change_event_id`     | INTEGER   | yes  | Optional FK → `listing_change_events.id`, `ON DELETE SET NULL`, `ON UPDATE CASCADE`. |
+| `saved_search_id`     | INTEGER   | yes  | Optional FK → `saved_searches.id`, `ON DELETE SET NULL`, `ON UPDATE CASCADE`.        |
+| `read_at`             | TEXT      | yes  | `NULL` means unread; UTC ISO timestamp when read.                                    |
+| `delivery_state`      | TEXT      | no   | `pending`, `delivered`, `failed`, or `skipped`. Defaults to `pending`.               |
+| `delivered_at`        | TEXT      | yes  | UTC ISO timestamp when delivered, if applicable.                                     |
+| `idempotency_key`     | TEXT      | yes  | Unique when present; prevents duplicate notifications for the same event/channel.    |
+| `delivery_attempts`   | INTEGER   | no   | Number of outbox delivery attempts recorded for this row. Defaults to `0`.           |
+| `last_delivery_error` | TEXT      | yes  | Sanitized error message from the most recent failed email delivery attempt.          |
+| `created_at`          | TEXT      | no   | UTC ISO timestamp, default now.                                                      |
+| `updated_at`          | TEXT      | no   | UTC ISO timestamp, default now.                                                      |
 
 ### `settings`
 
@@ -229,6 +250,7 @@ Single-row local preferences (no user ownership).
 | `vehicles` → `listings`                   | 1–many            | Restrict (preserve listings and attribution).                           |
 | `listings` → `listing_price_history`      | 1–many            | Cascade.                                                                |
 | `listings` → `listing_change_events`      | 1–many            | Cascade.                                                                |
+| `listings` → `recently_viewed_listings`   | 1–1 (optional)    | Cascade.                                                                |
 | `vehicles` → `tracked_vehicles`           | 1–many            | Cascade.                                                                |
 | `listings` → `tracked_vehicles`           | 1–many (optional) | Set `listing_id` to `NULL`; the tracked vehicle remains.                |
 | `listings` → `notifications`              | 1–many (optional) | Set `listing_id` to `NULL`.                                             |
@@ -265,10 +287,13 @@ Monitoring and dashboard indexes:
   `listing_change_events_idempotency_key_unique` (unique `idempotency_key`)
 - `tracked_vehicles_vehicle_id_idx`, `tracked_vehicles_listing_id_idx`,
   `tracked_vehicles_status_idx`, `tracked_vehicles_created_at_idx`
+- `recently_viewed_listings_listing_id_unique` (unique `listing_id`),
+  `recently_viewed_listings_viewed_at_idx` (`viewed_at`)
 - `notifications_read_created_idx` (`read_at`, `created_at`),
   `notifications_created_at_idx`, `notifications_delivery_state_idx`,
   `notifications_listing_id_idx`, `notifications_change_event_id_idx`,
-  `notifications_saved_search_id_idx`
+  `notifications_saved_search_id_idx`,
+  `notifications_idempotency_key_unique` (unique nullable `idempotency_key`)
 
 ## Repositories
 
@@ -276,17 +301,18 @@ Monitoring and dashboard indexes:
 namespaced repositories. All methods are synchronous, typed, and perform persistence
 only.
 
-| Repository        | Methods                                                                                                                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `providers`       | `upsert`, `getById`, `list({ enabled? })`, `setEnabled`, `setStatus`                                                        |
-| `vehicles`        | `create`, `getById`, `list(filters)`, `update`, `remove`                                                                    |
-| `listings`        | `upsert`, `getById`, `getByProviderListingId`, `getWithRelations`, `listByVehicleId`, `search(filters)`, `update`, `remove` |
-| `priceHistory`    | `append`, `getByIdempotencyKey`, `listByListingId`                                                                          |
-| `changeEvents`    | `insertIfNew`, `getByIdempotencyKey`, `listByListingId`                                                                     |
-| `trackedVehicles` | `add`, `getById`, `list`, `listByVehicleId`, `update`, `remove`                                                             |
-| `savedSearches`   | `create`, `getById`, `list`, `update`, `remove`                                                                             |
-| `notifications`   | `create`, `getById`, `list(options)`, `markRead`, `setReadAt`, `updateDeliveryState`, `remove`                              |
-| `settings`        | `get`, `save` (upserts row `id = 1`)                                                                                        |
+| Repository        | Methods                                                                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `providers`       | `upsert`, `getById`, `list({ enabled? })`, `setEnabled`, `setStatus`                                                                                               |
+| `vehicles`        | `create`, `getById`, `list(filters)`, `update`, `remove`                                                                                                           |
+| `listings`        | `upsert`, `getById`, `getByProviderListingId`, `getWithRelations`, `listByVehicleId`, `search(filters)`, `update`, `remove`                                        |
+| `recentlyViewed`  | `record`, `getByListingId`, `list(limit?)`                                                                                                                         |
+| `priceHistory`    | `append`, `getByIdempotencyKey`, `listByListingId`                                                                                                                 |
+| `changeEvents`    | `insertIfNew`, `getByIdempotencyKey`, `listByListingId`, `listRecent(options?)`                                                                                    |
+| `trackedVehicles` | `add`, `getById`, `list`, `listByVehicleId`, `listByListingId`, `update`, `remove`                                                                                 |
+| `savedSearches`   | `create`, `getById`, `list`, `update`, `remove`                                                                                                                    |
+| `notifications`   | `create`, `createIfNew`, `getById`, `getByIdempotencyKey`, `list(options)`, `countUnread`, `markRead`, `markAllRead`, `setReadAt`, `updateDeliveryState`, `remove` |
+| `settings`        | `get`, `save` (upserts row `id = 1`)                                                                                                                               |
 
 Notable repository contracts:
 
@@ -300,7 +326,10 @@ Notable repository contracts:
   and ranking stay in `core`, not in SQL.
 - `changeEvents.insertIfNew` returns `{ event, inserted }`; a duplicate idempotency
   key returns the original row with `inserted: false`. `priceHistory.append` behaves
-  similarly when an `idempotencyKey` is supplied.
+  similarly when an `idempotencyKey` is supplied. `notifications.createIfNew` also
+  returns `{ notification, inserted }` and returns the existing row on a duplicate
+  `idempotencyKey`; `updateDeliveryState` records outbox attempt state on the same row
+  without creating duplicates.
 - `providers.upsert` is a full registration snapshot (`enabled` defaults to `true`);
   use `setEnabled`/`setStatus` for partial updates.
 - DB-local value types live in `packages/db/src/types.ts` and do not import

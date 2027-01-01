@@ -7,10 +7,13 @@ import {
   createSearchCoordinator,
   sanitizeProviderMessage,
 } from "@cartracker/core";
+import { type DatabaseConnection, createRepositories, openDatabase } from "@cartracker/db";
 import { DOMAIN_SCHEMA_VERSION, type ProviderAdapter } from "@cartracker/domain";
 import { MockProviderAdapter } from "@cartracker/provider-mock";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
+import { createNotificationService } from "./notification-service.js";
 import { registerRoutes } from "./routes.js";
+import { createTrackingService } from "./tracking-service.js";
 
 export interface BuildServerOptions {
   logger?: FastifyServerOptions["logger"];
@@ -24,10 +27,25 @@ export interface BuildServerOptions {
   maxConcurrency?: number;
   providerPageSize?: number;
   maxProviderPages?: number;
+  /**
+   * SQLite path opened by the server. Defaults to an in-memory database for
+   * embedding/tests; the production entry point always passes `DATABASE_PATH`.
+   */
+  databasePath?: string;
+  /** Inject an already-open database connection (caller owns closing it). */
+  databaseConnection?: DatabaseConnection;
+  /** Injectable clock for deterministic tracking/view timestamps. */
+  now?: () => Date;
 }
 
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   const server = Fastify({ logger: options.logger ?? true });
+  const connection = options.databaseConnection ?? openDatabase(options.databasePath ?? ":memory:");
+  const ownsConnection = options.databaseConnection === undefined;
+  const repos = createRepositories(connection.db);
+  server.addHook("onClose", async () => {
+    if (ownsConnection) connection.close();
+  });
 
   const providers = options.providers ?? [new MockProviderAdapter()];
   const enabledOverrides: Record<string, boolean> = { ...(options.providerEnabled ?? {}) };
@@ -79,13 +97,28 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 
   const coordinator = createSearchCoordinator(coordinatorOptions);
   const providerService = createProviderService(providerServiceOptions);
+  const trackingService = createTrackingService({
+    repos,
+    ...(options.now !== undefined ? { now: options.now } : {}),
+  });
+  const notificationService = createNotificationService({
+    repos,
+    coordinator,
+    persistListing: (listing) => trackingService.ensureListing(listing),
+    ...(options.now !== undefined ? { now: options.now } : {}),
+  });
 
   server.get("/health", async () => ({
     status: "ok",
     domainSchemaVersion: DOMAIN_SCHEMA_VERSION,
   }));
 
-  registerRoutes(server, { coordinator, providerService });
+  registerRoutes(server, {
+    coordinator,
+    providerService,
+    trackingService,
+    notificationService,
+  });
 
   server.setNotFoundHandler((_request, reply) => {
     return reply.code(404).send({ error: "not_found", message: "Route not found" });

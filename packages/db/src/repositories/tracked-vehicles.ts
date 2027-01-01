@@ -24,6 +24,7 @@ export interface TrackedVehicleRepository {
   getById(id: number): TrackedVehicleRow | undefined;
   list(): TrackedVehicleRow[];
   listByVehicleId(vehicleId: number): TrackedVehicleRow[];
+  listByListingId(listingId: number): TrackedVehicleRow[];
   update(id: number, input: UpdateTrackedVehicleInput): TrackedVehicleRow | undefined;
   remove(id: number): boolean;
 }
@@ -67,6 +68,15 @@ export function createTrackedVehicleRepository(db: CarTrackerDatabase): TrackedV
         .select()
         .from(trackedVehicles)
         .where(eq(trackedVehicles.vehicleId, vehicleId))
+        .orderBy(asc(trackedVehicles.id))
+        .all();
+    },
+
+    listByListingId(listingId) {
+      return db
+        .select()
+        .from(trackedVehicles)
+        .where(eq(trackedVehicles.listingId, listingId))
         .orderBy(asc(trackedVehicles.id))
         .all();
     },

@@ -4,6 +4,10 @@ import { createListingRepository, type ListingRepository } from "./listings.js";
 import { createNotificationRepository, type NotificationRepository } from "./notifications.js";
 import { createPriceHistoryRepository, type PriceHistoryRepository } from "./price-history.js";
 import { createProviderRepository, type ProviderRepository } from "./providers.js";
+import {
+  createRecentlyViewedRepository,
+  type RecentlyViewedRepository,
+} from "./recently-viewed.js";
 import { createSavedSearchRepository, type SavedSearchRepository } from "./saved-searches.js";
 import { createSettingsRepository, type SettingsRepository } from "./settings.js";
 import {
@@ -16,6 +20,7 @@ export interface Repositories {
   providers: ProviderRepository;
   vehicles: VehicleRepository;
   listings: ListingRepository;
+  recentlyViewed: RecentlyViewedRepository;
   priceHistory: PriceHistoryRepository;
   changeEvents: ChangeEventRepository;
   trackedVehicles: TrackedVehicleRepository;
@@ -30,6 +35,7 @@ export function createRepositories(db: CarTrackerDatabase): Repositories {
     providers: createProviderRepository(db),
     vehicles: createVehicleRepository(db),
     listings: createListingRepository(db),
+    recentlyViewed: createRecentlyViewedRepository(db),
     priceHistory: createPriceHistoryRepository(db),
     changeEvents: createChangeEventRepository(db),
     trackedVehicles: createTrackedVehicleRepository(db),
@@ -44,6 +50,7 @@ export * from "./listings.js";
 export * from "./notifications.js";
 export * from "./price-history.js";
 export * from "./providers.js";
+export * from "./recently-viewed.js";
 export * from "./saved-searches.js";
 export * from "./settings.js";
 export * from "./tracked-vehicles.js";

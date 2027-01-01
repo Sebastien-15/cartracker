@@ -1,0 +1,1108 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "4802ad1d-9466-4431-a046-1848c9481389",
+  "prevId": "2c55d675-e460-46d8-b91f-8ff8b3118aeb",
+  "tables": {
+    "listing_change_events": {
+      "name": "listing_change_events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "listing_id": {
+          "name": "listing_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "change_type": {
+          "name": "change_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "old_value": {
+          "name": "old_value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "new_value": {
+          "name": "new_value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "detected_at": {
+          "name": "detected_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "listing_change_events_idempotency_key_unique": {
+          "name": "listing_change_events_idempotency_key_unique",
+          "columns": ["idempotency_key"],
+          "isUnique": true
+        },
+        "listing_change_events_listing_detected_idx": {
+          "name": "listing_change_events_listing_detected_idx",
+          "columns": ["listing_id", "detected_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "listing_change_events_listing_id_listings_id_fk": {
+          "name": "listing_change_events_listing_id_listings_id_fk",
+          "tableFrom": "listing_change_events",
+          "tableTo": "listings",
+          "columnsFrom": ["listing_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "listing_price_history": {
+      "name": "listing_price_history",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "listing_id": {
+          "name": "listing_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price_cents": {
+          "name": "price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "observed_at": {
+          "name": "observed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "listing_price_history_idempotency_key_unique": {
+          "name": "listing_price_history_idempotency_key_unique",
+          "columns": ["idempotency_key"],
+          "isUnique": true
+        },
+        "listing_price_history_listing_observed_idx": {
+          "name": "listing_price_history_listing_observed_idx",
+          "columns": ["listing_id", "observed_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "listing_price_history_listing_id_listings_id_fk": {
+          "name": "listing_price_history_listing_id_listings_id_fk",
+          "tableFrom": "listing_price_history",
+          "tableTo": "listings",
+          "columnsFrom": ["listing_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "listing_price_history_price_nonnegative": {
+          "name": "listing_price_history_price_nonnegative",
+          "value": "\"listing_price_history\".\"price_cents\" >= 0"
+        }
+      }
+    },
+    "listings": {
+      "name": "listings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "provider_listing_id": {
+          "name": "provider_listing_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "vehicle_id": {
+          "name": "vehicle_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "current_price_cents": {
+          "name": "current_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "previous_price_cents": {
+          "name": "previous_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "mileage": {
+          "name": "mileage",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "condition": {
+          "name": "condition",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "seller": {
+          "name": "seller",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "postal_code": {
+          "name": "postal_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "latitude": {
+          "name": "latitude",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "longitude": {
+          "name": "longitude",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "listing_url": {
+          "name": "listing_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "images": {
+          "name": "images",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attributes": {
+          "name": "attributes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "first_observed_at": {
+          "name": "first_observed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "last_updated_at": {
+          "name": "last_updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "last_checked_at": {
+          "name": "last_checked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_check_outcome": {
+          "name": "last_check_outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "listings_provider_listing_unique": {
+          "name": "listings_provider_listing_unique",
+          "columns": ["provider_id", "provider_listing_id"],
+          "isUnique": true
+        },
+        "listings_vehicle_id_idx": {
+          "name": "listings_vehicle_id_idx",
+          "columns": ["vehicle_id"],
+          "isUnique": false
+        },
+        "listings_provider_status_idx": {
+          "name": "listings_provider_status_idx",
+          "columns": ["provider_id", "status"],
+          "isUnique": false
+        },
+        "listings_status_idx": {
+          "name": "listings_status_idx",
+          "columns": ["status"],
+          "isUnique": false
+        },
+        "listings_price_idx": {
+          "name": "listings_price_idx",
+          "columns": ["current_price_cents"],
+          "isUnique": false
+        },
+        "listings_mileage_idx": {
+          "name": "listings_mileage_idx",
+          "columns": ["mileage"],
+          "isUnique": false
+        },
+        "listings_condition_idx": {
+          "name": "listings_condition_idx",
+          "columns": ["condition"],
+          "isUnique": false
+        },
+        "listings_state_city_idx": {
+          "name": "listings_state_city_idx",
+          "columns": ["state", "city"],
+          "isUnique": false
+        },
+        "listings_coordinates_idx": {
+          "name": "listings_coordinates_idx",
+          "columns": ["latitude", "longitude"],
+          "isUnique": false
+        },
+        "listings_status_last_checked_idx": {
+          "name": "listings_status_last_checked_idx",
+          "columns": ["status", "last_checked_at"],
+          "isUnique": false
+        },
+        "listings_last_checked_idx": {
+          "name": "listings_last_checked_idx",
+          "columns": ["last_checked_at"],
+          "isUnique": false
+        },
+        "listings_first_observed_idx": {
+          "name": "listings_first_observed_idx",
+          "columns": ["first_observed_at"],
+          "isUnique": false
+        },
+        "listings_last_updated_idx": {
+          "name": "listings_last_updated_idx",
+          "columns": ["last_updated_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "listings_provider_id_providers_id_fk": {
+          "name": "listings_provider_id_providers_id_fk",
+          "tableFrom": "listings",
+          "tableTo": "providers",
+          "columnsFrom": ["provider_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "cascade"
+        },
+        "listings_vehicle_id_vehicles_id_fk": {
+          "name": "listings_vehicle_id_vehicles_id_fk",
+          "tableFrom": "listings",
+          "tableTo": "vehicles",
+          "columnsFrom": ["vehicle_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "listings_price_nonnegative": {
+          "name": "listings_price_nonnegative",
+          "value": "(\"listings\".\"current_price_cents\" IS NULL OR \"listings\".\"current_price_cents\" >= 0) AND (\"listings\".\"previous_price_cents\" IS NULL OR \"listings\".\"previous_price_cents\" >= 0)"
+        },
+        "listings_mileage_nonnegative": {
+          "name": "listings_mileage_nonnegative",
+          "value": "\"listings\".\"mileage\" IS NULL OR \"listings\".\"mileage\" >= 0"
+        },
+        "listings_coordinates_valid": {
+          "name": "listings_coordinates_valid",
+          "value": "(\"listings\".\"latitude\" IS NULL OR (\"listings\".\"latitude\" >= -90 AND \"listings\".\"latitude\" <= 90)) AND (\"listings\".\"longitude\" IS NULL OR (\"listings\".\"longitude\" >= -180 AND \"listings\".\"longitude\" <= 180))"
+        },
+        "listings_status_valid": {
+          "name": "listings_status_valid",
+          "value": "\"listings\".\"status\" IS NULL OR \"listings\".\"status\" IN ('active', 'unavailable', 'sold', 'removed')"
+        },
+        "listings_last_check_outcome_valid": {
+          "name": "listings_last_check_outcome_valid",
+          "value": "\"listings\".\"last_check_outcome\" IS NULL OR \"listings\".\"last_check_outcome\" IN ('unchanged', 'changed', 'explicitly_unavailable', 'fetch_error', 'rate_limited', 'auth_failure', 'provider_outage', 'malformed_response')"
+        }
+      }
+    },
+    "notifications": {
+      "name": "notifications",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'in_app'"
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "listing_id": {
+          "name": "listing_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "change_event_id": {
+          "name": "change_event_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "saved_search_id": {
+          "name": "saved_search_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "delivery_state": {
+          "name": "delivery_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pending'"
+        },
+        "delivered_at": {
+          "name": "delivered_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "delivery_attempts": {
+          "name": "delivery_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "last_delivery_error": {
+          "name": "last_delivery_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "notifications_idempotency_key_unique": {
+          "name": "notifications_idempotency_key_unique",
+          "columns": ["idempotency_key"],
+          "isUnique": true
+        },
+        "notifications_read_created_idx": {
+          "name": "notifications_read_created_idx",
+          "columns": ["read_at", "created_at"],
+          "isUnique": false
+        },
+        "notifications_created_at_idx": {
+          "name": "notifications_created_at_idx",
+          "columns": ["created_at"],
+          "isUnique": false
+        },
+        "notifications_delivery_state_idx": {
+          "name": "notifications_delivery_state_idx",
+          "columns": ["delivery_state"],
+          "isUnique": false
+        },
+        "notifications_listing_id_idx": {
+          "name": "notifications_listing_id_idx",
+          "columns": ["listing_id"],
+          "isUnique": false
+        },
+        "notifications_change_event_id_idx": {
+          "name": "notifications_change_event_id_idx",
+          "columns": ["change_event_id"],
+          "isUnique": false
+        },
+        "notifications_saved_search_id_idx": {
+          "name": "notifications_saved_search_id_idx",
+          "columns": ["saved_search_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "notifications_listing_id_listings_id_fk": {
+          "name": "notifications_listing_id_listings_id_fk",
+          "tableFrom": "notifications",
+          "tableTo": "listings",
+          "columnsFrom": ["listing_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "cascade"
+        },
+        "notifications_change_event_id_listing_change_events_id_fk": {
+          "name": "notifications_change_event_id_listing_change_events_id_fk",
+          "tableFrom": "notifications",
+          "tableTo": "listing_change_events",
+          "columnsFrom": ["change_event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "cascade"
+        },
+        "notifications_saved_search_id_saved_searches_id_fk": {
+          "name": "notifications_saved_search_id_saved_searches_id_fk",
+          "tableFrom": "notifications",
+          "tableTo": "saved_searches",
+          "columnsFrom": ["saved_search_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "notifications_channel_valid": {
+          "name": "notifications_channel_valid",
+          "value": "\"notifications\".\"channel\" IN ('in_app', 'email', 'push')"
+        },
+        "notifications_delivery_state_valid": {
+          "name": "notifications_delivery_state_valid",
+          "value": "\"notifications\".\"delivery_state\" IN ('pending', 'delivered', 'failed', 'skipped')"
+        }
+      }
+    },
+    "providers": {
+      "name": "providers",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "providers_id_format": {
+          "name": "providers_id_format",
+          "value": "length(\"providers\".\"id\") BETWEEN 1 AND 64 AND \"providers\".\"id\" GLOB '[a-z0-9]*' AND \"providers\".\"id\" NOT GLOB '*[^a-z0-9-]*'"
+        }
+      }
+    },
+    "recently_viewed_listings": {
+      "name": "recently_viewed_listings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "listing_id": {
+          "name": "listing_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "viewed_at": {
+          "name": "viewed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "recently_viewed_listings_listing_id_unique": {
+          "name": "recently_viewed_listings_listing_id_unique",
+          "columns": ["listing_id"],
+          "isUnique": true
+        },
+        "recently_viewed_listings_viewed_at_idx": {
+          "name": "recently_viewed_listings_viewed_at_idx",
+          "columns": ["viewed_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "recently_viewed_listings_listing_id_listings_id_fk": {
+          "name": "recently_viewed_listings_listing_id_listings_id_fk",
+          "tableFrom": "recently_viewed_listings",
+          "tableTo": "listings",
+          "columnsFrom": ["listing_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "saved_searches": {
+      "name": "saved_searches",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "criteria": {
+          "name": "criteria",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "settings": {
+      "name": "settings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "preferences": {
+          "name": "preferences",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "settings_single_row": {
+          "name": "settings_single_row",
+          "value": "\"settings\".\"id\" = 1"
+        }
+      }
+    },
+    "tracked_vehicles": {
+      "name": "tracked_vehicles",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "vehicle_id": {
+          "name": "vehicle_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "listing_id": {
+          "name": "listing_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'Interested'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "tracked_vehicles_vehicle_id_idx": {
+          "name": "tracked_vehicles_vehicle_id_idx",
+          "columns": ["vehicle_id"],
+          "isUnique": false
+        },
+        "tracked_vehicles_listing_id_idx": {
+          "name": "tracked_vehicles_listing_id_idx",
+          "columns": ["listing_id"],
+          "isUnique": false
+        },
+        "tracked_vehicles_status_idx": {
+          "name": "tracked_vehicles_status_idx",
+          "columns": ["status"],
+          "isUnique": false
+        },
+        "tracked_vehicles_created_at_idx": {
+          "name": "tracked_vehicles_created_at_idx",
+          "columns": ["created_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "tracked_vehicles_vehicle_id_vehicles_id_fk": {
+          "name": "tracked_vehicles_vehicle_id_vehicles_id_fk",
+          "tableFrom": "tracked_vehicles",
+          "tableTo": "vehicles",
+          "columnsFrom": ["vehicle_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "cascade"
+        },
+        "tracked_vehicles_listing_id_listings_id_fk": {
+          "name": "tracked_vehicles_listing_id_listings_id_fk",
+          "tableFrom": "tracked_vehicles",
+          "tableTo": "listings",
+          "columnsFrom": ["listing_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tracked_vehicles_status_valid": {
+          "name": "tracked_vehicles_status_valid",
+          "value": "\"tracked_vehicles\".\"status\" IN ('Interested', 'Contacted seller', 'Scheduled test drive', 'Test driven', 'Under consideration', 'Purchased', 'Rejected')"
+        }
+      }
+    },
+    "vehicles": {
+      "name": "vehicles",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "make": {
+          "name": "make",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "trim": {
+          "name": "trim",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "body_style": {
+          "name": "body_style",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "transmission": {
+          "name": "transmission",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "drivetrain": {
+          "name": "drivetrain",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fuel_type": {
+          "name": "fuel_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "engine": {
+          "name": "engine",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "exterior_color": {
+          "name": "exterior_color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "interior_color": {
+          "name": "interior_color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "vehicles_make_model_year_idx": {
+          "name": "vehicles_make_model_year_idx",
+          "columns": ["make", "model", "year"],
+          "isUnique": false
+        },
+        "vehicles_year_idx": {
+          "name": "vehicles_year_idx",
+          "columns": ["year"],
+          "isUnique": false
+        },
+        "vehicles_model_idx": {
+          "name": "vehicles_model_idx",
+          "columns": ["model"],
+          "isUnique": false
+        },
+        "vehicles_body_style_idx": {
+          "name": "vehicles_body_style_idx",
+          "columns": ["body_style"],
+          "isUnique": false
+        },
+        "vehicles_transmission_idx": {
+          "name": "vehicles_transmission_idx",
+          "columns": ["transmission"],
+          "isUnique": false
+        },
+        "vehicles_drivetrain_idx": {
+          "name": "vehicles_drivetrain_idx",
+          "columns": ["drivetrain"],
+          "isUnique": false
+        },
+        "vehicles_fuel_type_idx": {
+          "name": "vehicles_fuel_type_idx",
+          "columns": ["fuel_type"],
+          "isUnique": false
+        },
+        "vehicles_exterior_color_idx": {
+          "name": "vehicles_exterior_color_idx",
+          "columns": ["exterior_color"],
+          "isUnique": false
+        },
+        "vehicles_interior_color_idx": {
+          "name": "vehicles_interior_color_idx",
+          "columns": ["interior_color"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

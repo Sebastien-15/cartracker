@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import {
   type CarTrackerDatabase,
   listingChangeEvents,
@@ -20,10 +20,17 @@ export interface InsertChangeEventResult {
   inserted: boolean;
 }
 
+export interface ListRecentChangeEventsOptions {
+  changeTypes?: readonly string[];
+  limit?: number;
+}
+
 export interface ChangeEventRepository {
   insertIfNew(input: InsertChangeEventInput): InsertChangeEventResult;
   getByIdempotencyKey(idempotencyKey: string): ListingChangeEventRow | undefined;
   listByListingId(listingId: number): ListingChangeEventRow[];
+  /** Most recently detected first, optionally filtered to specific change types. */
+  listRecent(options?: ListRecentChangeEventsOptions): ListingChangeEventRow[];
 }
 
 export function createChangeEventRepository(db: CarTrackerDatabase): ChangeEventRepository {
@@ -79,6 +86,24 @@ export function createChangeEventRepository(db: CarTrackerDatabase): ChangeEvent
         .where(eq(listingChangeEvents.listingId, listingId))
         .orderBy(asc(listingChangeEvents.detectedAt), asc(listingChangeEvents.id))
         .all();
+    },
+
+    listRecent(options = {}) {
+      const changeTypes = options.changeTypes;
+      const where =
+        changeTypes !== undefined && changeTypes.length > 0
+          ? inArray(listingChangeEvents.changeType, [...changeTypes])
+          : undefined;
+      let query = db
+        .select()
+        .from(listingChangeEvents)
+        .where(where)
+        .orderBy(desc(listingChangeEvents.detectedAt), desc(listingChangeEvents.id))
+        .$dynamic();
+      if (options.limit !== undefined) {
+        query = query.limit(options.limit);
+      }
+      return query.all();
     },
   };
 }
