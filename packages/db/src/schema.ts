@@ -263,10 +263,14 @@ export const notifications = sqliteTable(
       .notNull()
       .default("pending"),
     deliveredAt: text("delivered_at"),
+    idempotencyKey: text("idempotency_key"),
+    deliveryAttempts: integer("delivery_attempts").notNull().default(0),
+    lastDeliveryError: text("last_delivery_error"),
     createdAt: timestampColumn("created_at"),
     updatedAt: timestampColumn("updated_at"),
   },
   (table) => [
+    uniqueIndex("notifications_idempotency_key_unique").on(table.idempotencyKey),
     index("notifications_read_created_idx").on(table.readAt, table.createdAt),
     index("notifications_created_at_idx").on(table.createdAt),
     index("notifications_delivery_state_idx").on(table.deliveryState),

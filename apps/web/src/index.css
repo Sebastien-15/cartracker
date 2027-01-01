@@ -948,6 +948,157 @@ textarea {
   font-size: 0.8rem;
 }
 
+.page-panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.page-panel-heading h2 {
+  margin-bottom: 0.2rem;
+}
+
+.notifications-list,
+.saved-search-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.notification-item,
+.saved-search-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.notification-item--unread {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+
+.notification-main {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.notification-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.notification-detail,
+.saved-search-criteria {
+  margin: 0;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.saved-search-form,
+.preferences-form {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.saved-search-form h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.saved-search-list-section {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.saved-search-list-section h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.saved-search-item-details {
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.saved-search-criteria {
+  color: var(--text-muted);
+  margin: 0.2rem 0;
+}
+
+.preferences-form fieldset {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0;
+  padding: 0.9rem 0 0;
+  min-width: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.preferences-form legend {
+  padding: 0 0 0 0;
+  margin-bottom: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.preferences-options {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: start;
+  gap: 0.55rem;
+  font-weight: 500;
+}
+
+.checkbox-row input {
+  width: auto;
+  margin-top: 0.25rem;
+}
+
+.checkbox-row > span {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.preferences-email {
+  max-width: 28rem;
+}
+
+.preferences-saved {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--accent);
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 0.85rem;
+}
+
 @media (max-width: 860px) {
   .detail-specs,
   .tracked-specs {

@@ -17,6 +17,13 @@ Implemented endpoints:
 - `GET /api/tracked/compare?ids=...`
 - `GET`/`POST` `/api/recently-viewed`
 - `GET /api/dashboard`
+- `GET /api/notifications`
+- `PATCH /api/notifications/:id`
+- `POST /api/notifications/mark-all-read`
+- `GET`/`POST` `/api/saved-searches`
+- `DELETE /api/saved-searches/:id`
+- `POST /api/saved-searches/check`
+- `GET`/`PATCH` `/api/settings`
 
 ## Conventions
 
@@ -535,8 +542,220 @@ Returns the local dashboard summary without side effects:
 
 List sections return the five most recent entries and empty arrays when no data exists;
 `summary.trackedCount` is `0` when nothing is tracked. Saved searches and notifications
-can be empty until Phase 5 writes them. The endpoint always returns **`200 OK`** on a
-healthy server.
+contain real persisted rows when they exist and are empty otherwise. The dashboard
+notification summary omits internal delivery-attempt fields; use `GET /api/notifications`
+for the full notification shape. The endpoint always returns **`200 OK`** on a healthy
+server.
+
+## Notifications
+
+Notifications are created by the worker when tracked listings change and when saved
+searches find new matching listings. In-app notifications are delivered immediately
+(`deliveryState: "delivered"`); email notifications are queued as `pending` and delivered
+through the outbox retry job. Notification rows are deduplicated by idempotency key so a
+given change event or saved search + listing pair produces at most one notification per
+channel. Failed provider checks never create notifications. Payloads contain sanitized
+display fields only (never raw provider payloads or VINs).
+
+### `GET /api/notifications`
+
+Lists notifications newest first.
+
+| Query parameter | Type / values     | Default |
+| --------------- | ----------------- | ------- |
+| `unreadOnly`    | `true` or `false` | `false` |
+| `limit`         | Integer 1–100     | `50`    |
+| `offset`        | Integer ≥ 0       | `0`     |
+
+Unknown query parameters and invalid values return **`400 validation_error`**.
+
+**Response `200 OK`**:
+
+```json
+{
+  "notifications": [
+    {
+      "id": 1,
+      "type": "price_decreased",
+      "channel": "in_app",
+      "payload": {
+        "listingId": 1,
+        "providerId": "mock",
+        "providerListingId": "mock-001",
+        "changeType": "price_decreased",
+        "vehicleLabel": "2022 Toyota Camry SE",
+        "oldValue": 2500000,
+        "newValue": 2399500
+      },
+      "listingId": 1,
+      "changeEventId": 1,
+      "savedSearchId": null,
+      "readAt": null,
+      "deliveryState": "delivered",
+      "deliveredAt": "2027-01-03T00:00:00.000Z",
+      "deliveryAttempts": 0,
+      "lastDeliveryError": null,
+      "createdAt": "2027-01-03T00:00:00.000Z",
+      "updatedAt": "2027-01-03T00:00:00.000Z"
+    }
+  ],
+  "unreadCount": 1,
+  "total": 1
+}
+```
+
+`total` is the total notification count (independent of `unreadOnly`/pagination);
+`unreadCount` is the total unread count. Notification types are `price_decreased`,
+`price_increased`, `listing_unavailable`, `new_match`, and `tracked_listing_changed`.
+Stored channels are `in_app`, `email`, and the reserved future `push`. Delivery states are
+`pending`, `delivered`, `failed`, and `skipped`. Internal idempotency keys are not returned.
+
+### `PATCH /api/notifications/:id`
+
+Sets the read state of one notification. Body:
+
+```json
+{ "read": true }
+```
+
+**Response `200 OK`** with `{ "notification": Notification }`. Invalid id or body returns
+**`400 validation_error`**; an unknown id returns **`404 notification_not_found`**.
+
+### `POST /api/notifications/mark-all-read`
+
+Marks every unread notification as read. **Response `200 OK`**:
+
+```json
+{ "updated": 3, "unreadCount": 0 }
+```
+
+Repeating the call returns `{ "updated": 0, "unreadCount": 0 }`.
+
+## Saved searches
+
+Saved searches store validated search filter criteria (no sort or pagination). They can
+be created, listed, deleted, and checked for new matching listings. Repeated checks do not
+repeat alerts for the same saved search and listing.
+
+### `GET /api/saved-searches`
+
+**Response `200 OK`**:
+
+```json
+{
+  "savedSearches": [
+    {
+      "id": 1,
+      "name": "Camry deals",
+      "criteria": {
+        "make": "Toyota",
+        "model": "Camry",
+        "maxPrice": 2500000,
+        "radiusMiles": 50
+      },
+      "createdAt": "2027-01-01T00:00:00.000Z",
+      "updatedAt": "2027-01-01T00:00:00.000Z"
+    }
+  ]
+}
+```
+
+### `POST /api/saved-searches`
+
+Creates a saved search. Body:
+
+```json
+{
+  "name": "Camry deals",
+  "criteria": {
+    "make": "Toyota",
+    "model": "Camry",
+    "maxPrice": 2500000,
+    "location": { "city": "Austin", "state": "TX" },
+    "radiusMiles": 25
+  }
+}
+```
+
+`name` is trimmed and must be 1–100 characters. `criteria` accepts the same filters as
+`GET /api/search` (including US location/radius validation) but rejects unknown keys;
+`radiusMiles` defaults to `50`. Semantic location failures (for example
+`location_not_found` or `location_ambiguous`) return the same **`400`** error codes as
+search. Otherwise **`201 Created`** returns `{ "savedSearch": SavedSearch }`.
+
+### `DELETE /api/saved-searches/:id`
+
+Deletes a saved search. **Response `204 No Content`**. Invalid id returns
+**`400 validation_error`**; an unknown id returns **`404 saved_search_not_found`**.
+Searches are evaluated by the worker and can also be checked on demand.
+
+### `POST /api/saved-searches/check`
+
+Runs a saved-search check against currently enabled providers. Matching listings are
+persisted using an ensure-only snapshot (existing listings are not overwritten), and a
+`new_match` notification is created for each newly matched listing once per saved
+search/listing pair according to preferences. Provider failures yield no matches or
+notifications and do not fail the endpoint.
+
+**Response `200 OK`**:
+
+```json
+{
+  "results": [
+    {
+      "savedSearchId": 1,
+      "savedSearchName": "Camry deals",
+      "matchedListings": 2,
+      "notificationsCreated": 1
+    }
+  ]
+}
+```
+
+## Settings
+
+### `GET /api/settings`
+
+Returns the stored notification preferences, or defaults when no row exists:
+
+```json
+{
+  "preferences": {
+    "events": {
+      "price_decreased": true,
+      "price_increased": true,
+      "listing_unavailable": true,
+      "new_match": true,
+      "tracked_listing_changed": true
+    },
+    "channels": { "in_app": true, "email": false },
+    "emailAddress": null
+  }
+}
+```
+
+### `PATCH /api/settings`
+
+Partially updates preferences (at least one field required); omitted fields keep their
+current stored values. Body keys may include partial `events`, partial `channels`, and/or
+`emailAddress` (string or `null`). Example:
+
+```json
+{
+  "events": { "price_decreased": false },
+  "channels": { "email": true },
+  "emailAddress": "owner@example.invalid"
+}
+```
+
+When `channels.email` is `true`, a valid `emailAddress` is required or the request fails
+with **`400 validation_error`** and a detail path of `emailAddress`. Unknown keys and empty
+bodies return **`400 validation_error`**. Success returns **`200 OK`** with the same shape
+as `GET /api/settings`.
+
+In-app notifications are stored regardless of email delivery failures; email delivery
+requires the worker to be configured with both `RESEND_API_KEY` and `EMAIL_FROM` (see
+`.env.example`). The reserved `push` channel is not implemented.
 
 ## Configuration
 
@@ -551,18 +770,15 @@ Invalid configuration is reported at startup and exits non-zero. Only the mock p
 is registered by default; no external provider is enabled without explicit wiring and
 configuration.
 
-## Planned Endpoints (Not Implemented)
+Worker configuration lives in `.env.example` (`WORKER_*`). Optional email delivery is
+enabled only when both `RESEND_API_KEY` and `EMAIL_FROM` are set together; the worker
+records failed attempts on the notification row and retries pending email notifications up
+to `WORKER_EMAIL_MAX_ATTEMPTS` (default `3`). Email delivery is disabled and recorded as a
+failure if the transport is unconfigured.
 
-These are design targets for later phases, listed so contributors do not invent
-incompatible routes. They will be documented with full request/response schemas when
-implemented.
+## API Rules
 
-| Method                | Path                                  | Phase | Purpose                       |
-| --------------------- | ------------------------------------- | ----- | ----------------------------- |
-| `GET`/`POST`/`DELETE` | `/api/saved-searches`                 | 5     | Saved search criteria         |
-| `GET`/`PATCH`         | `/api/notifications`, `/api/settings` | 5     | Notifications and preferences |
-
-API rules for future endpoints:
+These rules apply to all current and future endpoints:
 
 - Validate all input with Zod schemas from `@cartracker/domain`.
 - Never accept or return persisted VIN fields.

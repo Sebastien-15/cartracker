@@ -22,6 +22,13 @@
       "when": 1798638113644,
       "tag": "0002_recently_viewed_listings",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798835373426,
+      "tag": "0003_notifications_outbox",
+      "breakpoints": true
     }
   ]
 }

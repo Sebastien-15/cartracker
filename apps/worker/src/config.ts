@@ -9,6 +9,7 @@ export const DEFAULT_PROVIDER_MIN_INTERVAL_MS = 100;
 export const DEFAULT_RETRY_MAX_RETRIES = 2;
 export const DEFAULT_RETRY_BASE_DELAY_MS = 500;
 export const DEFAULT_RETRY_MAX_DELAY_MS = 30_000;
+export const DEFAULT_EMAIL_MAX_ATTEMPTS = 3;
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -133,6 +134,35 @@ export function loadWorkerConfig(
   };
 }
 
+export interface EmailDeliveryConfig {
+  resendApiKey: string | null;
+  emailFrom: string | null;
+  maxAttempts: number;
+}
+
+/**
+ * Optional email delivery configuration. Email delivery stays disabled unless both
+ * `RESEND_API_KEY` and `EMAIL_FROM` are provided.
+ */
+export function loadEmailDeliveryConfig(env: NodeJS.ProcessEnv = process.env): EmailDeliveryConfig {
+  const apiKey = (env.RESEND_API_KEY ?? "").trim();
+  const from = (env.EMAIL_FROM ?? "").trim();
+  if ((apiKey.length === 0) !== (from.length === 0)) {
+    throw new ConfigError("RESEND_API_KEY and EMAIL_FROM must be set together");
+  }
+  return {
+    resendApiKey: apiKey.length > 0 ? apiKey : null,
+    emailFrom: from.length > 0 ? from : null,
+    maxAttempts: parseInteger(
+      "WORKER_EMAIL_MAX_ATTEMPTS",
+      env.WORKER_EMAIL_MAX_ATTEMPTS,
+      DEFAULT_EMAIL_MAX_ATTEMPTS,
+      1,
+      10,
+    ),
+  };
+}
+
 export interface WorkerCliArgs {
   once: boolean;
   help: boolean;
@@ -171,4 +201,7 @@ Environment:
   WORKER_RETRY_MAX_RETRIES         Retries for transient failures (default: ${DEFAULT_RETRY_MAX_RETRIES})
   WORKER_RETRY_BASE_DELAY_MS       Base retry backoff delay (default: ${DEFAULT_RETRY_BASE_DELAY_MS})
   WORKER_RETRY_MAX_DELAY_MS        Maximum retry delay before giving up (default: ${DEFAULT_RETRY_MAX_DELAY_MS})
+  RESEND_API_KEY                   Optional Resend API key for email notifications
+  EMAIL_FROM                       Optional sender address for email notifications
+  WORKER_EMAIL_MAX_ATTEMPTS        Delivery attempts before marking email failed (default: ${DEFAULT_EMAIL_MAX_ATTEMPTS})
 `;

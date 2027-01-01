@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   ConfigError,
   DEFAULT_DATABASE_PATH,
+  DEFAULT_EMAIL_MAX_ATTEMPTS,
   DEFAULT_RETRY_MAX_DELAY_MS,
   DEFAULT_WORKER_INTERVAL_MS,
+  loadEmailDeliveryConfig,
   loadWorkerConfig,
   parseWorkerCliArgs,
   resolveDatabasePath,
@@ -68,6 +70,36 @@ describe("worker config", () => {
     expect(resolveDatabasePath(":memory:", "/repo")).toBe(":memory:");
     expect(resolveDatabasePath("file:test.db", "/repo")).toBe("file:test.db");
     expect(resolveDatabasePath("./data/cartracker.db", "/repo")).toBe("/repo/data/cartracker.db");
+  });
+
+  it("loads optional email delivery configuration only when complete", () => {
+    expect(loadEmailDeliveryConfig({})).toEqual({
+      resendApiKey: null,
+      emailFrom: null,
+      maxAttempts: DEFAULT_EMAIL_MAX_ATTEMPTS,
+    });
+    expect(
+      loadEmailDeliveryConfig({
+        RESEND_API_KEY: "re_test",
+        EMAIL_FROM: "alerts@example.invalid",
+        WORKER_EMAIL_MAX_ATTEMPTS: "5",
+      }),
+    ).toEqual({
+      resendApiKey: "re_test",
+      emailFrom: "alerts@example.invalid",
+      maxAttempts: 5,
+    });
+    expect(() => loadEmailDeliveryConfig({ RESEND_API_KEY: "re_test" })).toThrow(ConfigError);
+    expect(() => loadEmailDeliveryConfig({ EMAIL_FROM: "alerts@example.invalid" })).toThrow(
+      ConfigError,
+    );
+    expect(() =>
+      loadEmailDeliveryConfig({
+        RESEND_API_KEY: "re_test",
+        EMAIL_FROM: "alerts@example.invalid",
+        WORKER_EMAIL_MAX_ATTEMPTS: "0",
+      }),
+    ).toThrow(ConfigError);
   });
 
   it("parses CLI arguments and rejects unknown ones", () => {

@@ -2,24 +2,35 @@ import {
   type ApiError,
   type ValidationDetail,
   compareTrackedResponseSchema,
+  createSavedSearchRequestSchema,
   createTrackedVehicleRequestSchema,
   dashboardResponseSchema,
   listingDetailResponseSchema,
+  markAllNotificationsReadResponseSchema,
+  notificationListResponseSchema,
+  notificationResponseSchema,
   providerIdSchema,
   providerListingIdSchema,
   providersResponseSchema,
   recordRecentlyViewedRequestSchema,
   recordRecentlyViewedResponseSchema,
   recentlyViewedResponseSchema,
+  savedSearchCheckResponseSchema,
+  savedSearchListResponseSchema,
+  savedSearchResponseSchema,
   searchResponseSchema,
+  settingsResponseSchema,
   trackedHistoryResponseSchema,
   trackedListResponseSchema,
   trackedVehicleResponseSchema,
+  updateNotificationPreferencesRequestSchema,
+  updateNotificationRequestSchema,
   updateTrackedVehicleRequestSchema,
 } from "@cartracker/domain";
 import { type ProviderService, SearchInputError, type SearchCoordinator } from "@cartracker/core";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
+import type { NotificationService } from "./notification-service.js";
 import { parseSearchRequestQuery } from "./search-query.js";
 import type { TrackingService } from "./tracking-service.js";
 import { toValidationDetails } from "./validation.js";
@@ -38,6 +49,86 @@ const trackedIdParamsSchema = z.object({
 });
 
 const RECENTLY_VIEWED_MAX_LIMIT = 50;
+const NOTIFICATIONS_MAX_LIMIT = 100;
+
+function parseNotificationListQuery(
+  input: unknown,
+):
+  | { success: true; unreadOnly: boolean; limit: number; offset: number }
+  | { success: false; details: ValidationDetail[] } {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { success: false, details: [{ path: "query", message: "Expected query parameters" }] };
+  }
+  const record = input as Record<string, unknown>;
+  const unknownKeys = Object.keys(record).filter(
+    (key) => key !== "unreadOnly" && key !== "limit" && key !== "offset",
+  );
+  if (unknownKeys.length > 0) {
+    return {
+      success: false,
+      details: unknownKeys.map((key) => ({
+        path: key,
+        message: `Unrecognized key: "${key}"`,
+      })),
+    };
+  }
+  let unreadOnly = false;
+  if (record.unreadOnly !== undefined) {
+    if (record.unreadOnly === "true") unreadOnly = true;
+    else if (record.unreadOnly === "false") unreadOnly = false;
+    else {
+      return {
+        success: false,
+        details: [{ path: "unreadOnly", message: "unreadOnly must be true or false" }],
+      };
+    }
+  }
+  let limit = 50;
+  if (record.limit !== undefined) {
+    if (typeof record.limit !== "string" || !/^\d+$/.test(record.limit.trim())) {
+      return {
+        success: false,
+        details: [
+          {
+            path: "limit",
+            message: `limit must be an integer between 1 and ${NOTIFICATIONS_MAX_LIMIT}`,
+          },
+        ],
+      };
+    }
+    const parsed = Number(record.limit.trim());
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > NOTIFICATIONS_MAX_LIMIT) {
+      return {
+        success: false,
+        details: [
+          {
+            path: "limit",
+            message: `limit must be an integer between 1 and ${NOTIFICATIONS_MAX_LIMIT}`,
+          },
+        ],
+      };
+    }
+    limit = parsed;
+  }
+  let offset = 0;
+  if (record.offset !== undefined) {
+    if (typeof record.offset !== "string" || !/^\d+$/.test(record.offset.trim())) {
+      return {
+        success: false,
+        details: [{ path: "offset", message: "offset must be a non-negative integer" }],
+      };
+    }
+    const parsed = Number(record.offset.trim());
+    if (!Number.isSafeInteger(parsed) || parsed < 0) {
+      return {
+        success: false,
+        details: [{ path: "offset", message: "offset must be a non-negative integer" }],
+      };
+    }
+    offset = parsed;
+  }
+  return { success: true, unreadOnly, limit, offset };
+}
 
 function parseCompareIdsQuery(
   input: unknown,
@@ -167,14 +258,29 @@ function trackedNotFound(reply: FastifyReply): FastifyReply {
   return reply.code(404).send(body);
 }
 
+function notificationNotFound(reply: FastifyReply): FastifyReply {
+  return reply.code(404).send({
+    error: "notification_not_found",
+    message: "Notification not found",
+  } satisfies ApiError);
+}
+
+function savedSearchNotFound(reply: FastifyReply): FastifyReply {
+  return reply.code(404).send({
+    error: "saved_search_not_found",
+    message: "Saved search not found",
+  } satisfies ApiError);
+}
+
 export interface RouteDependencies {
   coordinator: SearchCoordinator;
   providerService: ProviderService;
   trackingService: TrackingService;
+  notificationService: NotificationService;
 }
 
 export function registerRoutes(server: FastifyInstance, dependencies: RouteDependencies): void {
-  const { coordinator, providerService, trackingService } = dependencies;
+  const { coordinator, providerService, trackingService, notificationService } = dependencies;
 
   server.get("/api/search", async (request, reply) => {
     const parsed = parseSearchRequestQuery(request.query);
@@ -455,5 +561,126 @@ export function registerRoutes(server: FastifyInstance, dependencies: RouteDepen
 
   server.get("/api/dashboard", async () => {
     return dashboardResponseSchema.parse(trackingService.getDashboard());
+  });
+
+  server.get("/api/notifications", async (request, reply) => {
+    const parsed = parseNotificationListQuery(request.query);
+    if (!parsed.success) {
+      return validationError(reply, "Invalid notifications query parameters", parsed.details);
+    }
+    return notificationListResponseSchema.parse(
+      notificationService.listNotifications({
+        unreadOnly: parsed.unreadOnly,
+        limit: parsed.limit,
+        offset: parsed.offset,
+      }),
+    );
+  });
+
+  server.post("/api/notifications/mark-all-read", async () => {
+    return markAllNotificationsReadResponseSchema.parse(
+      notificationService.markAllNotificationsRead(),
+    );
+  });
+
+  server.patch("/api/notifications/:id", async (request, reply) => {
+    const params = trackedIdParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return validationError(
+        reply,
+        "Invalid notification id",
+        toValidationDetails(params.error.issues, "params"),
+      );
+    }
+    const parsedBody = updateNotificationRequestSchema.safeParse(request.body);
+    if (!parsedBody.success) {
+      return validationError(
+        reply,
+        "Invalid notification update",
+        toValidationDetails(parsedBody.error.issues, "body"),
+      );
+    }
+    const notification = notificationService.setNotificationRead(
+      params.data.id,
+      parsedBody.data.read,
+    );
+    if (notification === undefined) return notificationNotFound(reply);
+    return notificationResponseSchema.parse({ notification });
+  });
+
+  server.get("/api/saved-searches", async () => {
+    return savedSearchListResponseSchema.parse(notificationService.listSavedSearches());
+  });
+
+  server.post("/api/saved-searches", async (request, reply) => {
+    const parsedBody = createSavedSearchRequestSchema.safeParse(request.body);
+    if (!parsedBody.success) {
+      return validationError(
+        reply,
+        "Invalid saved search request",
+        toValidationDetails(parsedBody.error.issues, "body"),
+      );
+    }
+    try {
+      const savedSearch = notificationService.createSavedSearch(parsedBody.data);
+      return reply.code(201).send(savedSearchResponseSchema.parse({ savedSearch }));
+    } catch (error: unknown) {
+      if (error instanceof SearchInputError) {
+        const body: ApiError = { error: error.code, message: error.message };
+        return reply.code(400).send(body);
+      }
+      throw error;
+    }
+  });
+
+  server.post("/api/saved-searches/check", async (_request, reply) => {
+    try {
+      return savedSearchCheckResponseSchema.parse(await notificationService.checkSavedSearches());
+    } catch (error: unknown) {
+      if (error instanceof SearchInputError) {
+        const body: ApiError = { error: error.code, message: error.message };
+        return reply.code(400).send(body);
+      }
+      throw error;
+    }
+  });
+
+  server.delete("/api/saved-searches/:id", async (request, reply) => {
+    const params = trackedIdParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return validationError(
+        reply,
+        "Invalid saved search id",
+        toValidationDetails(params.error.issues, "params"),
+      );
+    }
+    if (!notificationService.deleteSavedSearch(params.data.id)) return savedSearchNotFound(reply);
+    return reply.code(204).send();
+  });
+
+  server.get("/api/settings", async () => {
+    return settingsResponseSchema.parse({
+      preferences: notificationService.getPreferences(),
+    });
+  });
+
+  server.patch("/api/settings", async (request, reply) => {
+    const parsedBody = updateNotificationPreferencesRequestSchema.safeParse(request.body);
+    if (!parsedBody.success) {
+      return validationError(
+        reply,
+        "Invalid settings update",
+        toValidationDetails(parsedBody.error.issues, "body"),
+      );
+    }
+    const updated = notificationService.updatePreferences(parsedBody.data);
+    if (!updated.success) {
+      return validationError(
+        reply,
+        "Invalid notification preferences",
+        toValidationDetails(updated.issues, "body"),
+      );
+    }
+    return settingsResponseSchema.parse({ preferences: updated.preferences });
   });
 }

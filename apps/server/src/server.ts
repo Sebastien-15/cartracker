@@ -11,6 +11,7 @@ import { type DatabaseConnection, createRepositories, openDatabase } from "@cart
 import { DOMAIN_SCHEMA_VERSION, type ProviderAdapter } from "@cartracker/domain";
 import { MockProviderAdapter } from "@cartracker/provider-mock";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
+import { createNotificationService } from "./notification-service.js";
 import { registerRoutes } from "./routes.js";
 import { createTrackingService } from "./tracking-service.js";
 
@@ -100,13 +101,24 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     repos,
     ...(options.now !== undefined ? { now: options.now } : {}),
   });
+  const notificationService = createNotificationService({
+    repos,
+    coordinator,
+    persistListing: (listing) => trackingService.ensureListing(listing),
+    ...(options.now !== undefined ? { now: options.now } : {}),
+  });
 
   server.get("/health", async () => ({
     status: "ok",
     domainSchemaVersion: DOMAIN_SCHEMA_VERSION,
   }));
 
-  registerRoutes(server, { coordinator, providerService, trackingService });
+  registerRoutes(server, {
+    coordinator,
+    providerService,
+    trackingService,
+    notificationService,
+  });
 
   server.setNotFoundHandler((_request, reply) => {
     return reply.code(404).send({ error: "not_found", message: "Route not found" });

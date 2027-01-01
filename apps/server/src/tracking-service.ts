@@ -165,6 +165,11 @@ export interface TrackingService {
   recordRecentlyViewed(listing: NormalizedListing): RecordRecentlyViewedResponse;
   listRecentlyViewed(limit?: number): RecentlyViewedResponse;
   getDashboard(): DashboardResponse;
+  /**
+   * Persist a normalized listing snapshot for a saved-search match only when it is not
+   * already stored. Existing listings are never overwritten outside monitoring refresh.
+   */
+  ensureListing(listing: NormalizedListing): { listingId: number; vehicleId: number };
 }
 
 export function createTrackingService(options: TrackingServiceOptions): TrackingService {
@@ -378,6 +383,18 @@ export function createTrackingService(options: TrackingServiceOptions): Tracking
         .map((row) => toRecentlyViewedItem(row))
         .filter((item): item is RecentlyViewedItem => item !== undefined);
       return recentlyViewedResponseSchema.parse({ items });
+    },
+
+    ensureListing(listing) {
+      const existing = repos.listings.getByProviderListingId(
+        listing.providerId,
+        listing.providerListingId,
+      );
+      if (existing !== undefined) {
+        return { listingId: existing.id, vehicleId: existing.vehicleId };
+      }
+      const snapshot = persistListingSnapshot(listing);
+      return { listingId: snapshot.listing.id, vehicleId: snapshot.vehicle.id };
     },
 
     getDashboard() {

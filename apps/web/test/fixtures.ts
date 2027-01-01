@@ -1,12 +1,18 @@
 import type {
   CompareTrackedResponse,
   DashboardResponse,
+  Notification,
+  NotificationListResponse,
+  NotificationPreferences,
   ProviderInfo,
   ProvidersResponse,
   RecordRecentlyViewedResponse,
+  SavedSearch,
+  SavedSearchListResponse,
   SearchListingResponse,
   SearchProviderStatusResponse,
   SearchResponse,
+  SettingsResponse,
   TrackedHistoryResponse,
   TrackedListing,
   TrackedVehicle,
@@ -219,6 +225,99 @@ export function makeDashboardResponse(
     recentNotifications: [],
     ...overrides,
   };
+}
+
+export function makeNotification(overrides: Partial<Notification> = {}): Notification {
+  return {
+    id: 1,
+    type: "price_decreased",
+    channel: "in_app",
+    payload: {
+      listingId: 101,
+      providerId: "mock",
+      providerListingId: "mock-001",
+      changeType: "price_decreased",
+      vehicleLabel: "2022 Toyota Camry SE",
+      oldValue: 2_500_000,
+      newValue: 2_399_500,
+    },
+    listingId: 101,
+    changeEventId: 9,
+    savedSearchId: null,
+    readAt: null,
+    deliveryState: "delivered",
+    deliveredAt: "2027-01-05T10:00:00.000Z",
+    deliveryAttempts: 0,
+    lastDeliveryError: null,
+    createdAt: "2027-01-05T10:00:00.000Z",
+    updatedAt: "2027-01-05T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+export function makeNotificationList(
+  notifications: readonly Notification[] = [makeNotification()],
+  overrides: Partial<NotificationListResponse> = {},
+): NotificationListResponse {
+  return {
+    notifications: [...notifications],
+    unreadCount: notifications.filter((notification) => notification.readAt === null).length,
+    total: notifications.length,
+    ...overrides,
+  };
+}
+
+export function makeSavedSearch(overrides: Partial<SavedSearch> = {}): SavedSearch {
+  return {
+    id: 1,
+    name: "Toyota Camry under 25k",
+    criteria: {
+      make: "Toyota",
+      model: "Camry",
+      maxPrice: 2_500_000,
+      radiusMiles: 50,
+    },
+    createdAt: "2027-01-01T00:00:00.000Z",
+    updatedAt: "2027-01-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+export function makeSavedSearchList(
+  savedSearches: readonly SavedSearch[] = [makeSavedSearch()],
+): SavedSearchListResponse {
+  return { savedSearches: [...savedSearches] };
+}
+
+export function makeNotificationPreferences(
+  overrides: {
+    events?: Partial<NotificationPreferences["events"]>;
+    channels?: Partial<NotificationPreferences["channels"]>;
+    emailAddress?: string | null;
+  } = {},
+): NotificationPreferences {
+  return {
+    events: {
+      price_decreased: true,
+      price_increased: true,
+      listing_unavailable: true,
+      new_match: true,
+      tracked_listing_changed: true,
+      ...(overrides.events ?? {}),
+    },
+    channels: {
+      in_app: true,
+      email: false,
+      ...(overrides.channels ?? {}),
+    },
+    emailAddress: overrides.emailAddress !== undefined ? overrides.emailAddress : null,
+  };
+}
+
+export function makeSettingsResponse(
+  preferences: NotificationPreferences = makeNotificationPreferences(),
+): SettingsResponse {
+  return { preferences };
 }
 
 export function makeRecordRecentlyViewedResponse(listing: SearchListingResponse) {

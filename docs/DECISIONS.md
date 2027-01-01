@@ -258,3 +258,52 @@ The API and worker must remain compatible with the same migrations. Tracking sta
 changes update `updated_at`; removing a tracked vehicle leaves the underlying
 vehicle/listing/history rows intact. Comparisons reflect the stored snapshot plus the
 latest worker updates rather than live provider lookups.
+
+## ADR-012: Notification outbox, saved searches, and preference filtering
+
+**Date:** 2027-01-01
+**Status:** Accepted
+
+**Context:** Phase 5 requires in-app notifications for tracked-listing changes and saved
+search matches without duplicates, stored preferences that actually filter notifications,
+an optional email channel that cannot lose in-app notifications on delivery failure, and
+a local-only architecture with no user/account tables.
+
+**Decision:**
+
+- Persist in-app notifications in the existing `notifications` table and preferences in
+  the single-row `settings` table. Migration `0003_notifications_outbox.sql` adds
+  `idempotency_key` (unique when present), `delivery_attempts`, and `last_delivery_error`
+  to `notifications` for deduplication and email outbox retries.
+- Notification idempotency keys are deterministic: change-event notifications use
+  `notification:change_event:<eventId>:<channel>`; saved-search matches use
+  `notification:saved_search:<savedSearchId>:listing:<listingId>:<channel>`.
+  `notifications.createIfNew` returns the existing row on duplicate keys.
+- Change events map to notification types in `packages/core/src/notifications.ts`
+  (`price_decreased`, `price_increased`, `listing_unavailable`,
+  `tracked_listing_changed`); saved-search matches use `new_match`. Notifications are
+  generated only for confirmed changes and matches after successful provider checks —
+  never for failed, timed-out, or unavailable provider calls.
+- Preferences default to all event types and in-app enabled, email disabled. Event
+  toggles suppress notification creation for that event type; channel toggles choose
+  in-app/email rows. Enabling email requires a valid `emailAddress`. The reserved `push`
+  channel from the original schema is not implemented and is rejected by preference
+  schemas.
+- The saved-search check (`POST /api/saved-searches/check` and the worker job) uses
+  validated search filter criteria, queries enabled providers, persists matching
+  listings ensure-only (never overwriting an existing listing snapshot outside monitoring
+  refresh), and creates `new_match` notifications once per saved search/listing pair.
+- Email is an opt-in optional channel. The worker defaults to no sender; when both
+  `RESEND_API_KEY` and `EMAIL_FROM` are set it uses a minimal Resend HTTP API sender.
+  Pending email notifications are processed by an outbox job that records attempts and
+  sanitized errors on the same notification row, retries up to
+  `WORKER_EMAIL_MAX_ATTEMPTS` (default 3), then marks the row `failed` or `skipped` when
+  the channel is disabled/unaddressed. In-app rows are never modified by email failures,
+  and retries never create duplicate rows.
+
+**Consequences:** Repeated refreshes, overlapping worker cycles, and retried saves cannot
+duplicate notification rows. In-app notifications always reflect confirmed listing
+events even when email delivery is unconfigured or failing. Real email delivery requires
+local environment configuration; without it, pending email rows fail visibly after the
+retry budget. Saved-search checks may create listing snapshots, but ongoing monitoring
+refresh remains the only path that updates existing listing snapshots.

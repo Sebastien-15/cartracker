@@ -217,6 +217,70 @@ describe("notifications repository", () => {
     });
   });
 
+  it("creates notifications idempotently by idempotency key and tracks delivery attempts", () => {
+    withTestDatabase(({ repos }) => {
+      const first = repos.notifications.createIfNew({
+        type: "price_decreased",
+        idempotencyKey: "notification:change_event:10:in_app",
+        deliveryState: "delivered",
+        deliveredAt: "2026-01-03T00:00:00.000Z",
+        createdAt: "2026-01-03T00:00:00.000Z",
+      });
+      expect(first.inserted).toBe(true);
+      expect(first.notification).toMatchObject({
+        idempotencyKey: "notification:change_event:10:in_app",
+        deliveryAttempts: 0,
+        lastDeliveryError: null,
+      });
+
+      const duplicate = repos.notifications.createIfNew({
+        type: "price_decreased",
+        idempotencyKey: "notification:change_event:10:in_app",
+        deliveryState: "delivered",
+      });
+      expect(duplicate.inserted).toBe(false);
+      expect(duplicate.notification.id).toBe(first.notification.id);
+      expect(repos.notifications.list()).toHaveLength(1);
+      expect(
+        repos.notifications.getByIdempotencyKey("notification:change_event:10:in_app"),
+      ).toEqual(first.notification);
+
+      const failedAttempt = repos.notifications.updateDeliveryState(
+        first.notification.id,
+        "pending",
+        {
+          deliveryAttempts: 1,
+          lastDeliveryError: "smtp timeout",
+          updatedAt: "2026-01-04T00:00:00.000Z",
+        },
+      );
+      expect(failedAttempt).toMatchObject({
+        deliveryState: "pending",
+        deliveryAttempts: 1,
+        lastDeliveryError: "smtp timeout",
+      });
+      const delivered = repos.notifications.updateDeliveryState(
+        first.notification.id,
+        "delivered",
+        {
+          deliveryAttempts: 2,
+          lastDeliveryError: null,
+          deliveredAt: "2026-01-05T00:00:00.000Z",
+        },
+      );
+      expect(delivered).toMatchObject({
+        deliveryState: "delivered",
+        deliveryAttempts: 2,
+        lastDeliveryError: null,
+        deliveredAt: "2026-01-05T00:00:00.000Z",
+      });
+
+      expect(() => repos.notifications.createIfNew({ type: "x", idempotencyKey: "" })).toThrow(
+        RangeError,
+      );
+    });
+  });
+
   it("enforces notification checks and nulls references when targets are deleted", () => {
     withTestDatabase(({ connection, repos }) => {
       const savedSearch = repos.savedSearches.create({

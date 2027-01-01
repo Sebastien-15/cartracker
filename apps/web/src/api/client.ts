@@ -3,29 +3,46 @@ import {
   compareTrackedResponseSchema,
   dashboardResponseSchema,
   listingDetailResponseSchema,
+  markAllNotificationsReadResponseSchema,
   normalizedListingSchema,
+  notificationListResponseSchema,
+  notificationResponseSchema,
   providersResponseSchema,
   recentlyViewedResponseSchema,
   recordRecentlyViewedResponseSchema,
+  savedSearchCheckResponseSchema,
+  savedSearchListResponseSchema,
+  savedSearchResponseSchema,
   searchResponseSchema,
+  settingsResponseSchema,
   trackedHistoryResponseSchema,
   trackedListResponseSchema,
   trackedVehicleResponseSchema,
   type ApiError,
   type CompareTrackedResponse,
+  type CreateSavedSearchRequest,
   type CreateTrackedVehicleRequest,
   type DashboardResponse,
   type ListingDetailResponse,
+  type MarkAllNotificationsReadResponse,
   type NormalizedListing,
+  type NotificationListResponse,
+  type NotificationResponse,
   type ProvidersResponse,
   type RecentlyViewedResponse,
   type RecordRecentlyViewedResponse,
+  type SavedSearchCheckResponse,
+  type SavedSearchListResponse,
+  type SavedSearchResponse,
   type SearchListingResponse,
   type SearchQuery,
   type SearchResponse,
+  type SettingsResponse,
   type TrackedHistoryResponse,
   type TrackedListResponse,
   type TrackedVehicleResponse,
+  type UpdateNotificationPreferencesRequest,
+  type UpdateNotificationRequest,
   type UpdateTrackedVehicleRequest,
   type ValidationDetail,
 } from "@cartracker/domain";
@@ -59,6 +76,12 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
+export interface ListNotificationsQuery {
+  unreadOnly?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
 export interface ApiClient {
   search(query: SearchQuery, options?: RequestOptions): Promise<SearchResponse>;
   listProviders(options?: RequestOptions): Promise<ProvidersResponse>;
@@ -87,6 +110,28 @@ export interface ApiClient {
   ): Promise<RecordRecentlyViewedResponse>;
   listRecentlyViewed(options?: RequestOptions): Promise<RecentlyViewedResponse>;
   getDashboard(options?: RequestOptions): Promise<DashboardResponse>;
+  listNotifications(
+    query?: ListNotificationsQuery,
+    options?: RequestOptions,
+  ): Promise<NotificationListResponse>;
+  setNotificationRead(
+    id: number,
+    request: UpdateNotificationRequest,
+    options?: RequestOptions,
+  ): Promise<NotificationResponse>;
+  markAllNotificationsRead(options?: RequestOptions): Promise<MarkAllNotificationsReadResponse>;
+  listSavedSearches(options?: RequestOptions): Promise<SavedSearchListResponse>;
+  createSavedSearch(
+    request: CreateSavedSearchRequest,
+    options?: RequestOptions,
+  ): Promise<SavedSearchResponse>;
+  deleteSavedSearch(id: number, options?: RequestOptions): Promise<void>;
+  checkSavedSearches(options?: RequestOptions): Promise<SavedSearchCheckResponse>;
+  getSettings(options?: RequestOptions): Promise<SettingsResponse>;
+  updateSettings(
+    request: UpdateNotificationPreferencesRequest,
+    options?: RequestOptions,
+  ): Promise<SettingsResponse>;
 }
 
 interface SchemaLike<T> {
@@ -337,6 +382,69 @@ export function createApiClient(explicitBaseUrl?: string): ApiClient {
     },
     async getDashboard(options) {
       return getJson("/api/dashboard", dashboardResponseSchema, options);
+    },
+    async listNotifications(query = {}, options) {
+      const params = new URLSearchParams();
+      if (query.unreadOnly !== undefined) params.set("unreadOnly", String(query.unreadOnly));
+      if (query.limit !== undefined) params.set("limit", String(query.limit));
+      if (query.offset !== undefined) params.set("offset", String(query.offset));
+      const queryString = params.toString();
+      return getJson(
+        `/api/notifications${queryString.length > 0 ? `?${queryString}` : ""}`,
+        notificationListResponseSchema,
+        options,
+      );
+    },
+    async setNotificationRead(id, request, options) {
+      const payload = await fetchJson(`${baseUrl}/api/notifications/${id}`, {
+        ...options,
+        method: "PATCH",
+        body: request,
+      });
+      return parseResponse(notificationResponseSchema, payload);
+    },
+    async markAllNotificationsRead(options) {
+      const payload = await fetchJson(`${baseUrl}/api/notifications/mark-all-read`, {
+        ...options,
+        method: "POST",
+      });
+      return parseResponse(markAllNotificationsReadResponseSchema, payload);
+    },
+    async listSavedSearches(options) {
+      return getJson("/api/saved-searches", savedSearchListResponseSchema, options);
+    },
+    async createSavedSearch(request, options) {
+      const payload = await fetchJson(`${baseUrl}/api/saved-searches`, {
+        ...options,
+        method: "POST",
+        body: request,
+      });
+      return parseResponse(savedSearchResponseSchema, payload);
+    },
+    async deleteSavedSearch(id, options) {
+      await fetchJson(`${baseUrl}/api/saved-searches/${id}`, {
+        ...options,
+        method: "DELETE",
+        allowEmpty: true,
+      });
+    },
+    async checkSavedSearches(options) {
+      const payload = await fetchJson(`${baseUrl}/api/saved-searches/check`, {
+        ...options,
+        method: "POST",
+      });
+      return parseResponse(savedSearchCheckResponseSchema, payload);
+    },
+    async getSettings(options) {
+      return getJson("/api/settings", settingsResponseSchema, options);
+    },
+    async updateSettings(request, options) {
+      const payload = await fetchJson(`${baseUrl}/api/settings`, {
+        ...options,
+        method: "PATCH",
+        body: request,
+      });
+      return parseResponse(settingsResponseSchema, payload);
     },
   };
 }

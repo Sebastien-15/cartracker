@@ -5,11 +5,13 @@ market. It is designed to aggregate vehicle listings from multiple sources, norm
 them into one schema, identify likely duplicate listings, and let the user save, compare,
 and monitor vehicles for price and availability changes.
 
-> **Project status: Phase 3 — tracking and dashboard implemented.**
+> **Project status: Phase 5 — notifications, saved searches, and preferences implemented.**
 > The normalized domain schema, mock provider, search API, local React search
-> interface, SQLite persistence, tracking/comparison/dashboard UI and API, and background
-> monitoring worker are implemented. Notifications, saved-search workflows, and external
-> provider integrations are not implemented yet.
+> interface, SQLite persistence, tracking/comparison/dashboard UI and API, background
+> monitoring worker, in-app notifications, saved-search workflows, and notification
+> preferences are implemented. Optional email delivery uses an outbox with the Resend HTTP
+> API when configured. External provider integrations (Phase 2), duplicate detection, and
+> multi-provider expansion (Phase 4) are not implemented yet.
 
 ## Key Constraints
 
@@ -62,8 +64,8 @@ pnpm dev:web
 ```
 
 The Vite dev server proxies `/api` requests to `http://127.0.0.1:3000`, so the search,
-tracking, and dashboard interface talks to the local Fastify API without extra
-configuration. The API server and worker share the SQLite database at `DATABASE_PATH`
+tracking, dashboard, notifications, saved-searches, and preferences interface talks to the
+local Fastify API without extra configuration. The API server and worker share the SQLite database at `DATABASE_PATH`
 (default `./data/cartracker.db`) and apply pending migrations on startup. To point the web
 app at a different API origin, set `VITE_API_BASE_URL` (for example in `.env.local`); when
 unset, the client uses same-origin `/api` requests. The web app only calls the CarTracker
@@ -95,11 +97,11 @@ docs/                  Project documentation
 
 ## Roadmap
 
-| Phase | Scope                                                                   | Status  |
-| ----- | ----------------------------------------------------------------------- | ------- |
-| 0     | Bootstrap: repo, tooling, CI, docs                                      | Done    |
-| 1     | Foundation: domain schema, adapter interface, mock provider, search, UI | Done    |
-| 2     | First real source (authorized feed/API or ToS-permitting source)        | Blocked |
-| 3     | Tracking, price history, monitoring worker, dashboard (no auth)         | Done    |
-| 4     | Multi-provider, duplicate detection, provider health                    | Planned |
-| 5     | Notifications, saved searches, polish, security/performance review      | Planned |
+| Phase | Scope                                                                              | Status            |
+| ----- | ---------------------------------------------------------------------------------- | ----------------- |
+| 0     | Bootstrap: repo, tooling, CI, docs                                                 | Done              |
+| 1     | Foundation: domain schema, adapter interface, mock provider, search, UI            | Done              |
+| 2     | First real source (authorized feed/API or ToS-permitting source)                   | Blocked           |
+| 3     | Tracking, price history, monitoring worker, dashboard (no auth)                    | Done              |
+| 4     | Multi-provider, duplicate detection, provider health                               | Planned           |
+| 5     | Notifications, saved searches, preferences (security/performance review remaining) | Done (core scope) |

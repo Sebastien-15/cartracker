@@ -12,8 +12,11 @@ import { type ApiClient, createApiClient, describeApiError, isAbortError } from 
 import { ActiveFilters } from "./components/ActiveFilters.tsx";
 import { DashboardView } from "./components/DashboardView.tsx";
 import { ListingDetailPanel } from "./components/ListingDetailPanel.tsx";
+import { NotificationsView } from "./components/NotificationsView.tsx";
+import { PreferencesView } from "./components/PreferencesView.tsx";
 import { ResultsToolbar, type ViewMode } from "./components/ResultsToolbar.tsx";
 import { type SearchLoadState, ResultsView, listingKey } from "./components/ResultsView.tsx";
+import { SavedSearchesView } from "./components/SavedSearchesView.tsx";
 import { SearchForm } from "./components/SearchForm.tsx";
 import { TrackedView } from "./components/TrackedView.tsx";
 import {
@@ -33,7 +36,8 @@ export interface AppProps {
   apiClient?: ApiClient;
 }
 
-type AppView = "search" | "tracked" | "dashboard";
+type AppView =
+  "search" | "tracked" | "dashboard" | "notifications" | "saved-searches" | "preferences";
 
 function App({ apiClient = defaultApiClient }: AppProps) {
   const [activeView, setActiveView] = useState<AppView>("search");
@@ -291,6 +295,30 @@ function App({ apiClient = defaultApiClient }: AppProps) {
             >
               Dashboard
             </button>
+            <button
+              type="button"
+              className={activeView === "notifications" ? "nav-button is-active" : "nav-button"}
+              aria-pressed={activeView === "notifications"}
+              onClick={() => handleNavigate("notifications")}
+            >
+              Notifications
+            </button>
+            <button
+              type="button"
+              className={activeView === "saved-searches" ? "nav-button is-active" : "nav-button"}
+              aria-pressed={activeView === "saved-searches"}
+              onClick={() => handleNavigate("saved-searches")}
+            >
+              Saved searches
+            </button>
+            <button
+              type="button"
+              className={activeView === "preferences" ? "nav-button is-active" : "nav-button"}
+              aria-pressed={activeView === "preferences"}
+              onClick={() => handleNavigate("preferences")}
+            >
+              Preferences
+            </button>
           </nav>
         </div>
       </header>
@@ -304,6 +332,9 @@ function App({ apiClient = defaultApiClient }: AppProps) {
       )}
 
       {activeView === "dashboard" && <DashboardView apiClient={apiClient} />}
+      {activeView === "notifications" && <NotificationsView apiClient={apiClient} />}
+      {activeView === "saved-searches" && <SavedSearchesView apiClient={apiClient} />}
+      {activeView === "preferences" && <PreferencesView apiClient={apiClient} />}
 
       {activeView === "search" && (
         <div className="app-layout">
