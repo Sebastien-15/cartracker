@@ -13,9 +13,11 @@ Read this file and `docs/REQUIREMENTS.md` before making changes.
   lead's laptop and is bound to `127.0.0.1`. It is not deployed to a server and has **no
   authentication** (lead-approved deviation from requirement §2.8).
 - **Market scope:** United States only. Search supports an adjustable radius in miles.
-- **Current phase:** Phase 0 (bootstrap) complete. Phase 1 (foundation) not yet started.
-  Each package contains only scaffolding placeholders; the only working runtime behaviour
-  is the server's `GET /health` route.
+- **Current phase:** Phases 0, 1, and 3 (tracking/dashboard) are implemented on feature
+  branches. Phase 2 (first real provider) is blocked on provider research; Phase 4
+  (multi-provider/duplicate detection) and Phase 5 (notifications/saved searches) remain.
+  The API server, worker, and React web app share the local SQLite database and mock
+  provider.
 
 ### Lead-approved product decisions
 
@@ -58,9 +60,9 @@ Inspect `package.json` files to confirm versions before upgrading.
 ### Repository layout
 
 ```
-apps/server            Fastify API (currently only GET /health)
-apps/web               React + Vite frontend (placeholder page)
-apps/worker            Background refresh/monitoring process (placeholder)
+apps/server            Fastify API: health, search, listings, providers, tracking, dashboard
+apps/web               React + Vite frontend: search, tracking, comparison, dashboard
+apps/worker            Background refresh/monitoring process
 packages/domain        Normalized schema, filter types, provider ID contract
 packages/core          Search coordination, dedupe, change detection (placeholder)
 packages/db            SQLite connection, Drizzle schema, repositories, migrations

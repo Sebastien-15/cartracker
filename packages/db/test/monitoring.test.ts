@@ -217,3 +217,53 @@ describe("foreign key delete behavior", () => {
     });
   });
 });
+
+describe("change events recent listing", () => {
+  it("lists recent events newest first with optional change-type filter", () => {
+    withTestDatabase(({ repos }) => {
+      const provider = ensureProvider(repos);
+      const vehicle = repos.vehicles.create({ make: "Toyota", model: "Camry" });
+      const listing = repos.listings.upsert({
+        providerId: provider.id,
+        providerListingId: "recent-events",
+        vehicleId: vehicle.id,
+      });
+      repos.changeEvents.insertIfNew({
+        listingId: listing.id,
+        changeType: "price_decreased",
+        oldValue: 2_000_000,
+        newValue: 1_900_000,
+        detectedAt: "2026-01-01T00:00:00.000Z",
+        idempotencyKey: "recent-1",
+      });
+      repos.changeEvents.insertIfNew({
+        listingId: listing.id,
+        changeType: "listing_unavailable",
+        newValue: { status: "unavailable" },
+        detectedAt: "2026-01-02T00:00:00.000Z",
+        idempotencyKey: "recent-2",
+      });
+      repos.changeEvents.insertIfNew({
+        listingId: listing.id,
+        changeType: "price_decreased",
+        oldValue: 1_900_000,
+        newValue: 1_800_000,
+        detectedAt: "2026-01-03T00:00:00.000Z",
+        idempotencyKey: "recent-3",
+      });
+
+      expect(repos.changeEvents.listRecent().map((event) => event.changeType)).toEqual([
+        "price_decreased",
+        "listing_unavailable",
+        "price_decreased",
+      ]);
+      expect(
+        repos.changeEvents
+          .listRecent({ changeTypes: ["price_decreased"], limit: 1 })
+          .map((event) => event.idempotencyKey),
+      ).toEqual(["recent-3"]);
+      expect(repos.changeEvents.listRecent({ changeTypes: [] })).toHaveLength(3);
+      expect(repos.changeEvents.listRecent({ changeTypes: ["listing_sold"] })).toEqual([]);
+    });
+  });
+});

@@ -11,6 +11,12 @@ Implemented endpoints:
 - `GET /api/search`
 - `GET /api/listings/:providerId/:providerListingId`
 - `GET /api/providers`
+- `GET`/`POST` `/api/tracked`
+- `GET`/`PATCH`/`DELETE` `/api/tracked/:id`
+- `GET /api/tracked/:id/history`
+- `GET /api/tracked/compare?ids=...`
+- `GET`/`POST` `/api/recently-viewed`
+- `GET /api/dashboard`
 
 ## Conventions
 
@@ -263,14 +269,283 @@ reported with sanitized messages.
 | `checkedAt`  | UTC ISO-8601 string or `null`         | Probe time (current time for errors); `null` for disabled |
 | `message`    | string or `null`                      | Sanitized operator-facing summary                         |
 
+## Tracked vehicles
+
+Tracked vehicles persist in SQLite across server restarts and worker runs. They are
+keyed internally by `id`, reference a vehicle and optionally a provider listing, and
+store user notes and a tracking status. No VINs are accepted, stored, or returned.
+Tracking statuses are `Interested`, `Contacted seller`, `Scheduled test drive`,
+`Test driven`, `Under consideration`, `Purchased`, and `Rejected`.
+
+The tracked vehicle response shape (`TrackedVehicle`) is:
+
+```json
+{
+  "id": 1,
+  "vehicleId": 1,
+  "listingId": 1,
+  "notes": "Ask about service records",
+  "status": "Interested",
+  "createdAt": "2027-01-01T00:00:00.000Z",
+  "updatedAt": "2027-01-01T00:00:00.000Z",
+  "vehicle": {
+    "id": 1,
+    "year": 2022,
+    "make": "Toyota",
+    "model": "Camry",
+    "trim": "SE",
+    "bodyStyle": "sedan",
+    "transmission": "automatic",
+    "drivetrain": "fwd",
+    "fuelType": "gasoline",
+    "engine": null,
+    "exteriorColor": "Silver",
+    "interiorColor": "Black",
+    "createdAt": "2027-01-01T00:00:00.000Z",
+    "updatedAt": "2027-01-01T00:00:00.000Z"
+  },
+  "listing": {
+    "id": 1,
+    "providerId": "mock",
+    "providerListingId": "mock-001",
+    "currentPriceCents": 2399500,
+    "previousPriceCents": null,
+    "mileage": 28450,
+    "condition": "used",
+    "seller": "Synthetic Seller",
+    "city": "Austin",
+    "state": "TX",
+    "postalCode": "78701",
+    "listingUrl": "https://example.invalid/mock/mock-001",
+    "imageUrls": [],
+    "status": "active",
+    "firstObservedAt": "2027-01-01T00:00:00.000Z",
+    "lastUpdatedAt": "2027-01-01T00:00:00.000Z",
+    "lastCheckedAt": null,
+    "lastCheckOutcome": null
+  }
+}
+```
+
+`listing` is `null` only if a tracked vehicle was created without a listing (not
+currently exposed by the API); unknown fields are `null`, never zero or fake values.
+
+### `GET /api/tracked`
+
+Returns all tracked vehicles in creation order.
+
+**Response `200 OK`**: `{ "tracked": TrackedVehicle[] }`.
+
+### `POST /api/tracked`
+
+Saves a listing from a configured provider. The body is validated strictly:
+
+```json
+{
+  "providerId": "mock",
+  "providerListingId": "mock-001",
+  "notes": "Optional personal notes (max 2000 chars)",
+  "status": "Interested"
+}
+```
+
+The server looks up the current listing from the provider, persists a normalized
+listing/vehicle snapshot and an initial price history entry when a price is present, and
+creates the tracked vehicle. Notes are trimmed; blank notes become `null`.
+
+- **`201 Created`**: `{ "tracked": TrackedVehicle }` for a newly tracked listing.
+- **`200 OK`**: `{ "tracked": TrackedVehicle }` if that listing is already tracked
+  (returns the existing tracked vehicle without duplicating it).
+- **`400 validation_error`**: invalid body (unknown keys, invalid status, notes too long).
+- **`404 listing_not_found` / `provider_not_found` / `provider_disabled`**: listing or
+  provider is unavailable/not configured.
+- **`502 provider_error`**: provider lookup failed, timed out, or returned malformed data
+  (sanitized message; includes `providerId` and `outcome`).
+
+### `GET /api/tracked/:id`
+
+Path `id` must be a positive safe integer. Returns **`200`** with
+`{ "tracked": TrackedVehicle }`. Invalid ids return **`400 validation_error`**; unknown ids
+return **`404 tracked_not_found`**.
+
+### `PATCH /api/tracked/:id`
+
+Updates notes and/or tracking status. The body must include at least one of `notes` or
+`status`; unknown keys are rejected.
+
+```json
+{ "notes": "Call dealer", "status": "Contacted seller" }
+```
+
+Setting `notes` to `null` or a blank string clears notes. Returns **`200`** with
+`{ "tracked": TrackedVehicle }`. Invalid body/id returns **`400 validation_error`**;
+unknown id returns **`404 tracked_not_found`**.
+
+### `DELETE /api/tracked/:id`
+
+Removes the tracked vehicle (the underlying vehicle/listing rows remain). Returns
+**`204 No Content`** with an empty body. Invalid id returns **`400 validation_error`**;
+unknown id returns **`404 tracked_not_found`**.
+
+### `GET /api/tracked/:id/history`
+
+Returns the tracked vehicle plus its listing price history and change events:
+
+```json
+{
+  "tracked": { "...": "TrackedVehicle" },
+  "priceHistory": [{ "id": 1, "priceCents": 2399500, "observedAt": "2027-01-01T00:00:00.000Z" }],
+  "changeEvents": [
+    {
+      "id": 1,
+      "changeType": "price_decreased",
+      "oldValue": 2500000,
+      "newValue": 2399500,
+      "detectedAt": "2027-01-02T00:00:00.000Z"
+    }
+  ]
+}
+```
+
+When no checks have run, `listing.lastCheckedAt` is `null` and `lastCheckOutcome` is
+`null`. If no price history or changes exist, the arrays are empty rather than fabricated.
+Returns **`404 tracked_not_found`** for unknown ids and **`400 validation_error`** for
+invalid ids.
+
+### `GET /api/tracked/compare?ids=1,2`
+
+Compares two to ten distinct tracked vehicles. `ids` may be comma-separated and/or
+repeated (`?ids=1,2` or `?ids=1&ids=2`); unknown query parameters are rejected. At least
+two ids are required.
+
+**Response `200 OK`**:
+
+```json
+{
+  "items": [{ "...": "TrackedVehicle" }, { "...": "TrackedVehicle" }],
+  "rows": [
+    { "key": "price", "label": "Price", "format": "price", "values": [2399500, 2100000] },
+    { "key": "year", "label": "Year", "format": "year", "values": [2022, 2021] }
+  ]
+}
+```
+
+Rows are aligned with `items`; missing values are `null`. Row `format` is one of `price`,
+`mileage`, `year`, `text`, or `status`. Invalid queries return **`400 validation_error`**;
+if any id is unknown the response is **`404 tracked_not_found`** with details listing the
+missing ids.
+
+## Recently viewed
+
+### `POST /api/recently-viewed`
+
+Records that the local user viewed a listing. Body:
+
+```json
+{ "listing": { "...": "normalized listing matching normalizedListingSchema" } }
+```
+
+The listing is strictly validated and persisted as a normalized snapshot; `distanceMiles`
+is not accepted. Viewing the same listing again updates its `viewedAt` timestamp instead
+of creating a duplicate row.
+
+**Response `200 OK`**:
+
+```json
+{
+  "viewed": {
+    "id": 1,
+    "viewedAt": "2027-01-01T00:00:00.000Z",
+    "listing": { "...": "TrackedListing" },
+    "vehicle": { "...": "TrackedVehicleSpec" }
+  }
+}
+```
+
+Invalid payloads return **`400 validation_error`**.
+
+### `GET /api/recently-viewed`
+
+Lists recently viewed listings most-recent first. Optional query `limit` is an integer
+1–50 (default `20`); unknown query parameters are rejected. Returns **`200`** with
+`{ "items": RecentlyViewedItem[] }` (same item shape as `viewed` above). Invalid query
+returns **`400 validation_error`**.
+
+## Dashboard
+
+### `GET /api/dashboard`
+
+Returns the local dashboard summary without side effects:
+
+```json
+{
+  "summary": { "trackedCount": 1 },
+  "recentlyViewed": [{ "...": "RecentlyViewedItem" }],
+  "recentlyAddedListings": [
+    { "listing": { "...": "TrackedListing" }, "vehicle": { "...": "TrackedVehicleSpec" } }
+  ],
+  "priceReductions": [
+    {
+      "id": 1,
+      "listingId": 1,
+      "detectedAt": "2027-01-02T00:00:00.000Z",
+      "oldValueCents": 2500000,
+      "newValueCents": 2399500,
+      "listing": { "...": "TrackedListing or null" },
+      "vehicle": { "...": "TrackedVehicleSpec or null" }
+    }
+  ],
+  "availabilityChanges": [
+    {
+      "id": 2,
+      "listingId": 1,
+      "changeType": "listing_unavailable",
+      "detectedAt": "2027-01-03T00:00:00.000Z",
+      "listing": { "...": "TrackedListing or null" },
+      "vehicle": { "...": "TrackedVehicleSpec or null" }
+    }
+  ],
+  "savedSearches": [
+    {
+      "id": 1,
+      "name": "Camry under 25k",
+      "criteria": { "make": "Toyota" },
+      "createdAt": "2027-01-01T00:00:00.000Z",
+      "updatedAt": "2027-01-01T00:00:00.000Z"
+    }
+  ],
+  "recentNotifications": [
+    {
+      "id": 1,
+      "type": "price_decreased",
+      "channel": "in_app",
+      "payload": {},
+      "listingId": 1,
+      "changeEventId": 1,
+      "savedSearchId": null,
+      "readAt": null,
+      "deliveryState": "pending",
+      "deliveredAt": null,
+      "createdAt": "2027-01-03T00:00:00.000Z",
+      "updatedAt": "2027-01-03T00:00:00.000Z"
+    }
+  ]
+}
+```
+
+List sections return the five most recent entries and empty arrays when no data exists;
+`summary.trackedCount` is `0` when nothing is tracked. Saved searches and notifications
+can be empty until Phase 5 writes them. The endpoint always returns **`200 OK`** on a
+healthy server.
+
 ## Configuration
 
-| Environment variable    | Default                | Description                                                                                |
-| ----------------------- | ---------------------- | ------------------------------------------------------------------------------------------ |
-| `HOST`                  | `127.0.0.1`            | Bind address. Keep on localhost; the app has no authentication. Empty values are rejected. |
-| `PORT`                  | `3000`                 | Bind port (integer 1–65535)                                                                |
-| `MOCK_PROVIDER_ENABLED` | `true`                 | Enable/disable the built-in synthetic mock provider (`true`/`false`, `1`/`0`)              |
-| `DATABASE_PATH`         | `./data/cartracker.db` | Planned; not read by the server yet                                                        |
+| Environment variable    | Default                | Description                                                                                                                                      |
+| ----------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `HOST`                  | `127.0.0.1`            | Bind address. Keep on localhost; the app has no authentication. Empty values are rejected.                                                       |
+| `PORT`                  | `3000`                 | Bind port (integer 1–65535)                                                                                                                      |
+| `MOCK_PROVIDER_ENABLED` | `true`                 | Enable/disable the built-in synthetic mock provider (`true`/`false`, `1`/`0`)                                                                    |
+| `DATABASE_PATH`         | `./data/cartracker.db` | SQLite database path (relative to repository root; `:memory:` and `file:` URIs are passed through). The server opens and migrates it on startup. |
 
 Invalid configuration is reported at startup and exits non-zero. Only the mock provider
 is registered by default; no external provider is enabled without explicit wiring and
@@ -282,13 +557,10 @@ These are design targets for later phases, listed so contributors do not invent
 incompatible routes. They will be documented with full request/response schemas when
 implemented.
 
-| Method                        | Path                                  | Phase | Purpose                         |
-| ----------------------------- | ------------------------------------- | ----- | ------------------------------- |
-| `GET`/`POST`/`PATCH`/`DELETE` | `/api/tracked`                        | 3     | Saved vehicles, notes, statuses |
-| `GET`                         | `/api/tracked/:id/history`            | 3     | Price and availability history  |
-| `GET`/`POST`/`DELETE`         | `/api/saved-searches`                 | 5     | Saved search criteria           |
-| `GET`                         | `/api/dashboard`                      | 3     | Dashboard summary               |
-| `GET`/`PATCH`                 | `/api/notifications`, `/api/settings` | 5     | Notifications and preferences   |
+| Method                | Path                                  | Phase | Purpose                       |
+| --------------------- | ------------------------------------- | ----- | ----------------------------- |
+| `GET`/`POST`/`DELETE` | `/api/saved-searches`                 | 5     | Saved search criteria         |
+| `GET`/`PATCH`         | `/api/notifications`, `/api/settings` | 5     | Notifications and preferences |
 
 API rules for future endpoints:
 

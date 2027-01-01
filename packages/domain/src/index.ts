@@ -11,5 +11,6 @@ export * from "./primitives.js";
 export * from "./provider.js";
 export * from "./provider-adapter.js";
 export * from "./search.js";
+export * from "./tracking.js";
 export * from "./vehicle.js";
 export * from "./vin.js";

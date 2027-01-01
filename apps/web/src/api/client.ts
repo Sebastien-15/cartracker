@@ -1,11 +1,32 @@
 import {
   apiErrorSchema,
+  compareTrackedResponseSchema,
+  dashboardResponseSchema,
+  listingDetailResponseSchema,
+  normalizedListingSchema,
   providersResponseSchema,
+  recentlyViewedResponseSchema,
+  recordRecentlyViewedResponseSchema,
   searchResponseSchema,
+  trackedHistoryResponseSchema,
+  trackedListResponseSchema,
+  trackedVehicleResponseSchema,
   type ApiError,
+  type CompareTrackedResponse,
+  type CreateTrackedVehicleRequest,
+  type DashboardResponse,
+  type ListingDetailResponse,
+  type NormalizedListing,
   type ProvidersResponse,
+  type RecentlyViewedResponse,
+  type RecordRecentlyViewedResponse,
+  type SearchListingResponse,
   type SearchQuery,
   type SearchResponse,
+  type TrackedHistoryResponse,
+  type TrackedListResponse,
+  type TrackedVehicleResponse,
+  type UpdateTrackedVehicleRequest,
   type ValidationDetail,
 } from "@cartracker/domain";
 
@@ -41,10 +62,41 @@ export interface RequestOptions {
 export interface ApiClient {
   search(query: SearchQuery, options?: RequestOptions): Promise<SearchResponse>;
   listProviders(options?: RequestOptions): Promise<ProvidersResponse>;
+  getListing(
+    providerId: string,
+    providerListingId: string,
+    options?: RequestOptions,
+  ): Promise<ListingDetailResponse>;
+  listTracked(options?: RequestOptions): Promise<TrackedListResponse>;
+  getTracked(id: number, options?: RequestOptions): Promise<TrackedVehicleResponse>;
+  createTracked(
+    request: CreateTrackedVehicleRequest,
+    options?: RequestOptions,
+  ): Promise<TrackedVehicleResponse>;
+  updateTracked(
+    id: number,
+    request: UpdateTrackedVehicleRequest,
+    options?: RequestOptions,
+  ): Promise<TrackedVehicleResponse>;
+  deleteTracked(id: number, options?: RequestOptions): Promise<void>;
+  getTrackedHistory(id: number, options?: RequestOptions): Promise<TrackedHistoryResponse>;
+  compareTracked(ids: readonly number[], options?: RequestOptions): Promise<CompareTrackedResponse>;
+  recordRecentlyViewed(
+    listing: NormalizedListing | SearchListingResponse,
+    options?: RequestOptions,
+  ): Promise<RecordRecentlyViewedResponse>;
+  listRecentlyViewed(options?: RequestOptions): Promise<RecentlyViewedResponse>;
+  getDashboard(options?: RequestOptions): Promise<DashboardResponse>;
 }
 
 interface SchemaLike<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false };
+}
+
+interface JsonRequestOptions extends RequestOptions {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  body?: unknown;
+  allowEmpty?: boolean;
 }
 
 function resolveBaseUrl(explicitBaseUrl?: string): string {
@@ -89,12 +141,16 @@ function errorFromPayload(payload: unknown, status: number): ApiRequestError {
   return new ApiRequestError(`Request failed with status ${status}.`, status, "http_error");
 }
 
-async function fetchJson(url: string, options?: RequestOptions): Promise<unknown> {
+async function fetchJson(url: string, options: JsonRequestOptions = {}): Promise<unknown> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+
   const init: RequestInit = {
-    method: "GET",
-    headers: { Accept: "application/json" },
+    method: options.method ?? "GET",
+    headers,
   };
-  if (options?.signal) init.signal = options.signal;
+  if (options.signal) init.signal = options.signal;
+  if (options.body !== undefined) init.body = JSON.stringify(options.body);
 
   let response: Response;
   try {
@@ -108,6 +164,8 @@ async function fetchJson(url: string, options?: RequestOptions): Promise<unknown
     );
   }
 
+  if (response.status === 204) return null;
+
   let payload: unknown = null;
   try {
     payload = await response.json();
@@ -119,7 +177,7 @@ async function fetchJson(url: string, options?: RequestOptions): Promise<unknown
   if (!response.ok) {
     throw errorFromPayload(payload, response.status);
   }
-  if (payload === null) {
+  if (payload === null && !options.allowEmpty) {
     throw new ApiRequestError(
       "The CarTracker API returned an empty response.",
       response.status,
@@ -161,18 +219,124 @@ export function buildSearchParams(query: SearchQuery): URLSearchParams {
   return params;
 }
 
+/**
+ * Strips search-only fields (such as `distanceMiles`) and validates the result against
+ * the persisted normalized listing schema before sending it to `POST /api/recently-viewed`.
+ */
+export function toRecordableListing(
+  listing: NormalizedListing | SearchListingResponse,
+): NormalizedListing {
+  return normalizedListingSchema.parse({
+    id: listing.id,
+    vehicleId: listing.vehicleId,
+    providerId: listing.providerId,
+    providerListingId: listing.providerListingId,
+    year: listing.year,
+    make: listing.make,
+    model: listing.model,
+    trim: listing.trim,
+    exteriorColor: listing.exteriorColor,
+    interiorColor: listing.interiorColor,
+    transmission: listing.transmission,
+    drivetrain: listing.drivetrain,
+    fuelType: listing.fuelType,
+    engine: listing.engine,
+    bodyStyle: listing.bodyStyle,
+    condition: listing.condition,
+    mileage: listing.mileage,
+    price: listing.price,
+    previousPrice: listing.previousPrice,
+    sellerName: listing.sellerName,
+    location: listing.location,
+    listingUrl: listing.listingUrl,
+    imageUrls: listing.imageUrls,
+    dateFirstObserved: listing.dateFirstObserved,
+    dateLastUpdated: listing.dateLastUpdated,
+    listingStatus: listing.listingStatus,
+    dataSource: listing.dataSource,
+  });
+}
+
 export function createApiClient(explicitBaseUrl?: string): ApiClient {
   const baseUrl = resolveBaseUrl(explicitBaseUrl);
+
+  async function getJson<T>(
+    path: string,
+    schema: SchemaLike<T>,
+    options?: RequestOptions,
+  ): Promise<T> {
+    const payload = await fetchJson(`${baseUrl}${path}`, options);
+    return parseResponse(schema, payload);
+  }
 
   return {
     async search(query, options) {
       const params = buildSearchParams(query);
-      const payload = await fetchJson(`${baseUrl}/api/search?${params.toString()}`, options);
-      return parseResponse(searchResponseSchema, payload);
+      return getJson(`/api/search?${params.toString()}`, searchResponseSchema, options);
     },
     async listProviders(options) {
-      const payload = await fetchJson(`${baseUrl}/api/providers`, options);
-      return parseResponse(providersResponseSchema, payload);
+      return getJson("/api/providers", providersResponseSchema, options);
+    },
+    async getListing(providerId, providerListingId, options) {
+      return getJson(
+        `/api/listings/${encodeURIComponent(providerId)}/${encodeURIComponent(providerListingId)}`,
+        listingDetailResponseSchema,
+        options,
+      );
+    },
+    async listTracked(options) {
+      return getJson("/api/tracked", trackedListResponseSchema, options);
+    },
+    async getTracked(id, options) {
+      return getJson(`/api/tracked/${id}`, trackedVehicleResponseSchema, options);
+    },
+    async createTracked(request, options) {
+      const payload = await fetchJson(`${baseUrl}/api/tracked`, {
+        ...options,
+        method: "POST",
+        body: request,
+      });
+      return parseResponse(trackedVehicleResponseSchema, payload);
+    },
+    async updateTracked(id, request, options) {
+      const payload = await fetchJson(`${baseUrl}/api/tracked/${id}`, {
+        ...options,
+        method: "PATCH",
+        body: request,
+      });
+      return parseResponse(trackedVehicleResponseSchema, payload);
+    },
+    async deleteTracked(id, options) {
+      await fetchJson(`${baseUrl}/api/tracked/${id}`, {
+        ...options,
+        method: "DELETE",
+        allowEmpty: true,
+      });
+    },
+    async getTrackedHistory(id, options) {
+      return getJson(`/api/tracked/${id}/history`, trackedHistoryResponseSchema, options);
+    },
+    async compareTracked(ids, options) {
+      const params = new URLSearchParams({ ids: ids.join(",") });
+      return getJson(
+        `/api/tracked/compare?${params.toString()}`,
+        compareTrackedResponseSchema,
+        options,
+      );
+    },
+    async recordRecentlyViewed(listing, options) {
+      const payload = await fetchJson(`${baseUrl}/api/recently-viewed`, {
+        ...options,
+        method: "POST",
+        body: { listing: toRecordableListing(listing) },
+      });
+      return parseResponse(recordRecentlyViewedResponseSchema, payload);
+    },
+    async listRecentlyViewed(options) {
+      return getJson("/api/recently-viewed", recentlyViewedResponseSchema, options);
+    },
+    async getDashboard(options) {
+      return getJson("/api/dashboard", dashboardResponseSchema, options);
     },
   };
 }
